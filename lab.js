@@ -60,7 +60,7 @@ const MODS = [
          line(loop, C.dim, 4); charge(loop, vc / v.V * 170);  // series loop: charge moved is proportional to the capacitor voltage
          part.V(90, 155); part.R(215, 60, 0); part.L(420, 60, 0); part.C(550, 155, Math.PI / 2, vc / v.V);
          text(`V1  ${v.V} V`, 124, 155, C.silk, "left"); text(`R1  ${fmt(vr, 1)} V`, 215, 94); text(`L1  ${fmt(v.V - vr - vc, 1)} V`, 420, 94);
-         text(`C1  ${fmt(vc, 1)} V`, 505, 155, C.gold, "right", 750, 1.15); text(`${fmt(i * 1e3, 0)} mA`, 320, 222, C.soft);
+         text(`C1  ${fmt(vc, 1)} V`, 505, 155, C.gold, "right", 750, 1.15); const fwd = i >= 0; text(`${fwd ? "←" : "→"} ${fmt(Math.abs(i) * 1e3, 0)} mA`, 320, 226, C.soft);  // current in the return wire below
        } };
    } },
  { id: "converter", name: "DC-DC converter", q: "What voltage comes out?",
@@ -123,7 +123,7 @@ const MODS = [
          const x0 = 300, w = 310, y = 160, h = 34, total = p.dP, part1 = clamp(gov / total, 0, 1), part2 = clamp(relief / total, 0, 1 - part1);
          text(`Lost: ${v.dP} % of generation`, x0, y - 16, C.silk, "left");
          g.fillStyle = C.red; g.fillRect(x0, y, w, h); g.fillStyle = C.gold; g.fillRect(x0, y, w * part1, h); g.fillStyle = C.blue; g.fillRect(x0 + w * part1, y, w * part2, h);
-         let lx = x0; [[C.gold, "governors"], [C.blue, "load sheds"], [C.red, "missing"]].forEach(([c, s]) => { disc(lx + 5, y + 58, 5, c); text(s, lx + 15, y + 58, C.soft, "left", 500, .84); lx += g.measureText(s).width + 32; });
+         let lx = x0; [[C.gold, "governors"], [C.blue, "load sheds"], [C.red, "missing"]].forEach(([c, s]) => { disc(lx + 5, y + 58, 5, c); text(s, lx + 15, y + 58, C.soft, "left", 500, .95); lx += g.measureText(s).width + 28; });
        } };
    } },
  { id: "swing", name: "Generator stability", q: "Will it stay in step after the fault?",
