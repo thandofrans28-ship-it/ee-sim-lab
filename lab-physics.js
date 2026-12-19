@@ -145,10 +145,20 @@
     return Math.sqrt(4 * p.H * (dc - d0) / (2 * Math.PI * p.f * p.Pm));
   }
   function criticalClearingTime(p) {
-    let lo = 0, hi = 1.5;
-    if (!swing(p, lo).stable) return 0;
-    for (let k = 0; k < 40; k++) { const mid = (lo + hi) / 2; if (swing(p, mid).stable) lo = mid; else hi = mid; }
-    return lo;
+    // Follow the faulted swing once and stop at the critical angle (equal-area criterion).
+    // Searching with full simulations instead cost about 90 ms per slider move.
+    const hi = 1.5, dt = 2e-4, P2 = isFinite(p.Xfault) ? p.E * p.V / p.Xfault : 0;
+    if (swing(p, hi).stable) return hi;
+    const k = 2 * Math.PI * p.f / (2 * p.H), acc = (d) => k * (p.Pm - P2 * Math.sin(d));
+    const dc = criticalAngle(p);
+    let d = Math.asin(p.Pm * p.Xpre / (p.E * p.V)), w = 0;
+    for (let t = 0; t < hi; t += dt) {
+      const a1 = acc(d), a2 = acc(d + dt / 2 * w), a3 = acc(d + dt / 2 * (w + dt / 2 * a1)), a4 = acc(d + dt * (w + dt / 2 * a2));
+      const next = d + dt * w + dt * dt / 6 * (a1 + a2 + a3);
+      if (next >= dc) return t + dt * (dc - d) / (next - d);
+      d = next; w += dt / 6 * (a1 + 2 * a2 + 2 * a3 + a4);
+    }
+    return hi;
   }
 
   // ---------- 5. induction motor equivalent circuit (same model as eesim.motor.induction)
