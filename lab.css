@@ -1,0 +1,77 @@
+/* The page is a circuit board: solder-mask green, white silkscreen, gold pads. */
+@font-face{font-family:"Libre Franklin";src:url(fonts/LibreFranklin-Regular.ttf);font-weight:100 599;font-display:swap}
+@font-face{font-family:"Libre Franklin";src:url(fonts/LibreFranklin-Bold.ttf);font-weight:600 900;font-display:swap}
+:root{--mask:#0a4636;--deep:#06332a;--trace:#12604a;--silk:#f2f7f3;--soft:#b4d2c5;--gold:#f0c04a;--ink:#10231c;--red:#ff7a66}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{background:var(--mask);color-scheme:dark}
+body{margin:0;color:var(--silk);font:16px/1.5 "Libre Franklin",system-ui,sans-serif;overflow-x:clip}
+header,main,footer{max-width:1360px;margin:0 auto;padding-inline:clamp(16px,3vw,40px)}
+header{display:flex;align-items:flex-start;justify-content:space-between;gap:24px}
+h1{font-size:20px;font-weight:800;margin:20px 0 0;white-space:nowrap}
+/* tabs are the gold fingers of an edge connector */
+nav{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none}
+nav a{flex:none;display:flex;align-items:flex-end;min-height:62px;padding:0 15px 11px;border-radius:0 0 7px 7px;background:var(--trace);color:var(--silk);font-weight:650;font-size:15px;text-decoration:none}
+nav a:hover{background:#1a745a}
+nav a[aria-current]{background:var(--gold);color:var(--ink);min-height:72px}
+:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.say{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 40px;align-items:end;padding:30px 0 22px}
+h2{font-size:clamp(28px,3.5vw,50px);line-height:1.04;letter-spacing:-.025em;font-weight:800;margin:0;text-wrap:balance}
+#answer{font-size:clamp(19px,1.9vw,26px);line-height:1.25;font-weight:600;color:var(--gold);margin:0;min-height:2.5em;display:flex;align-items:flex-end;text-wrap:balance}
+#answer.bad{color:var(--red)}
+.bench{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:36px;align-items:start}
+#stage{display:block;width:100%;height:300px;background:var(--deep);border-radius:10px 10px 0 0}
+#plot{display:block;width:100%;height:270px;background:var(--deep);border-radius:0 0 10px 10px;touch-action:pan-y;cursor:ew-resize}
+#plot text{fill:var(--soft);font:13px "Libre Franklin",system-ui,sans-serif}
+.run{display:flex;gap:10px;align-items:center;background:var(--deep);padding:4px 16px 8px}
+#pace{color:var(--soft);font-size:14px;margin-left:auto;text-align:right}
+button{white-space:nowrap;font:650 15px "Libre Franklin",system-ui,sans-serif;min-height:44px;padding:0 18px;border-radius:22px;border:0;background:var(--trace);color:var(--silk);cursor:pointer}
+button:hover{background:#1a745a}
+#play{background:var(--gold);color:var(--ink);min-width:92px}
+#play:hover{background:#ffd468}
+button[aria-pressed=true]{background:var(--silk);color:var(--ink)}
+.ctl{display:grid;gap:4px}
+.row{display:grid;grid-template-columns:1fr auto;align-items:baseline}
+.row label{font-size:15px;color:var(--soft)}
+.row output{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
+.row input{grid-column:1/-1}
+/* slider: a trace with a plated hole */
+input[type=range]{appearance:none;width:100%;height:44px;margin:-6px 0 0;background:transparent;cursor:grab;--p:50%}
+input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:3px;background:linear-gradient(90deg,var(--gold) var(--p),var(--trace) var(--p))}
+input[type=range]::-moz-range-track{height:5px;border-radius:3px;background:linear-gradient(90deg,var(--gold) var(--p),var(--trace) var(--p))}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:28px;height:28px;margin-top:-11.5px;border-radius:50%;background:var(--deep);border:8px solid var(--gold)}
+input[type=range]::-moz-range-thumb{width:28px;height:28px;border-radius:50%;background:var(--deep);border:8px solid var(--gold);box-sizing:border-box}
+input[type=range]:active{cursor:grabbing}
+.pick{display:flex;gap:5px;margin-bottom:10px;border:0;padding:0}
+.pick legend{font-size:15px;color:var(--soft);padding:0 0 6px}
+.pick label{flex:1}
+.pick span,.chk{display:flex;align-items:center;justify-content:center;min-height:44px;padding:4px 8px;border-radius:7px;background:var(--trace);font-weight:650;font-size:14px;text-align:center;line-height:1.15;cursor:pointer}
+.pick input,.chk input{position:absolute;opacity:0;pointer-events:none}
+.pick input:checked+span,.chk:has(:checked){background:var(--silk);color:var(--ink)}
+.pick input:focus-visible+span,.chk:has(:focus-visible){outline:3px solid #fff;outline-offset:3px}
+.try{margin:12px 0 0;padding:14px 16px;background:var(--trace);border-radius:10px;font-size:15px}
+.try b{display:block;font-size:17px;line-height:1.3}
+.try.done{background:var(--gold);color:var(--ink)}
+#reset{justify-self:start;margin-top:12px}
+.under{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px 48px;padding:30px 0 44px}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:18px 24px;margin:0}
+dt{font-size:14px;color:var(--soft)}
+dd{margin:0;font-size:25px;font-weight:750;line-height:1.2;font-variant-numeric:tabular-nums}
+.why{margin:0;max-width:60ch;font-size:17px}
+footer{padding-block:0 36px;color:var(--soft);font-size:14px}
+@media(max-width:900px){
+  header{display:block}
+  h1{margin:14px 0 10px}
+  nav{margin-inline:calc(-1*clamp(16px,3vw,40px));padding-inline:clamp(16px,3vw,40px)}
+  nav a,nav a[aria-current]{min-height:46px;align-items:center;padding-block:0;border-radius:7px}
+  .say{grid-template-columns:minmax(0,1fr);padding:20px 0 14px}
+  .bench,.under{grid-template-columns:minmax(0,1fr)}
+  .bench{gap:18px}
+  /* the picture stays in sight while the sliders scroll under it */
+  .view{position:sticky;top:0;z-index:1;background:var(--mask);margin-inline:calc(-1*clamp(16px,3vw,40px));padding-bottom:10px;box-shadow:0 10px 14px -8px #04211b}
+  #stage{height:190px;border-radius:0}
+  #plot{height:165px;border-radius:0}
+  #pace{font-size:13px}
+}
+@media(max-width:420px){button{padding:0 14px}}
+@media(max-height:560px) and (max-width:900px){.view{position:static}}

@@ -1,201 +1,43 @@
 <!DOCTYPE html>
-<html lang="en-GB">
+<html lang="en-ZA">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EE Sim Lab</title>
-<meta name="claude:search" content="An interactive electrical engineering simulation lab with five modules: an RLC circuit step response, DC-DC converters, grid frequency after a generator trip, generator transient stability and induction motor starting. Move the sliders and the plot and key figures update at once. Blueprint-blue engineering look with live line plots. Also known as a circuit simulator, power systems explorer or virtual lab bench.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&family=IBM+Plex+Sans+Condensed:wght@600&display=swap" rel="stylesheet">
-<style>
-:root{color-scheme:light dark;
---bg:light-dark(#f4f7fb,#08172f);--panel:light-dark(#ffffff,#0e2244);--ink:light-dark(#0f1c2e,#e8eef8);--soft:light-dark(#4a5a72,#a9b8d0);
---line:light-dark(#d5deea,#23406b);--blue:#1650a0;--blue2:light-dark(#1650a0,#7fb0ff);--accent:#e8552d;--trace2:light-dark(#0b8f86,#4fd1c5);--grid:light-dark(#e6edf6,#16305a)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
-header{background:var(--blue);color:#fff;padding:22px max(4vw,16px) 0;background-image:linear-gradient(rgba(255,255,255,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.07) 1px,transparent 1px);background-size:24px 24px}
-h1{font:600 clamp(32px,5vw,48px)/1.05 "IBM Plex Sans Condensed","IBM Plex Sans",sans-serif;margin:0 0 6px}
-header p{margin:0 0 16px;max-width:62ch;color:#dce8fb}
-nav{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
-nav a{flex:none;color:#dce8fb;text-decoration:none;padding:12px 16px;border-radius:10px 10px 0 0;font-weight:600;min-height:44px}
-nav a[aria-current=page]{background:var(--bg);color:var(--ink)}
-nav a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-main{max-width:1240px;margin:0 auto;padding:20px max(4vw,16px) 40px}
-.mod{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:20px;align-items:start}
-@media(max-width:760px){.mod{grid-template-columns:minmax(0,1fr)}}
-.ctl{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
-.ctl h2{font-size:18px;margin:0 0 4px}.ctl .q{color:var(--soft);font-size:15px;margin:0 0 12px}
-label{display:block;font-size:14px;color:var(--soft);margin-top:10px}
-label b{color:var(--ink);font-weight:600;float:right}
-input[type=range]{width:100%;height:44px;accent-color:var(--blue2);margin:0}
-select{width:100%;font:16px "IBM Plex Sans",sans-serif;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);min-height:44px;margin-top:4px}
-.chk{display:flex;gap:10px;align-items:center;min-height:44px;color:var(--ink)}
-.chk input{width:22px;height:22px}
-button{font:600 15px "IBM Plex Sans",sans-serif;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;padding:10px 14px;min-height:44px;cursor:pointer;margin-top:14px}
-.view{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
-.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:10px}
-.fig{border-left:3px solid var(--line);padding-left:10px}
-.fig span{display:block;font-size:13px;color:var(--soft)}
-.fig strong{font-size:24px;line-height:1.2;font-variant-numeric:tabular-nums}
-.fig.hot{border-color:var(--accent)}
-svg{display:block;width:100%;height:340px;overflow:visible}
-svg text{fill:var(--soft);font:13px "IBM Plex Sans",sans-serif}
-.note{font-size:14px;color:var(--soft);margin:10px 0 0}
-.verdict{font-weight:700}
-.ok{color:light-dark(#07756e,#4fd1c5)}.bad{color:light-dark(#b83c18,#ff8a66)}
-footer{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px) 40px;color:var(--soft);font-size:14px}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
-</style>
+<meta name="description" content="Five electrical machines and circuits you can run, pause and break: an RLC circuit, a DC-DC converter, grid frequency, generator stability and a motor start.">
+<meta name="theme-color" content="#0a4636">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%230a4636%27/%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%278%27 fill=%27none%27 stroke=%27%23f0c04a%27 stroke-width=%275%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="lab.css">
 </head>
 <body>
 <header>
-<h1>EE Sim Lab</h1>
-<p>Five live models from the lab's verified Python projects. Move a slider and the plot follows. Every formula here is checked against the Python code (59 checks).</p>
-<nav id="tabs" aria-label="Modules"></nav>
+  <h1>EE Sim Lab</h1>
+  <nav id="tabs" aria-label="Experiments"></nav>
 </header>
-<main id="main"></main>
-<footer>
-<p>Educational simulation only: not certified engineering software, and no substitute for a registered engineer. Values are typical textbook figures, not a specific product.</p>
-</footer>
+<main>
+  <div class="say">
+    <h2 id="question"></h2>
+    <p id="answer" aria-live="polite"></p>
+  </div>
+  <div class="bench">
+    <div class="view">
+      <canvas id="stage" role="img"></canvas>
+      <div class="run">
+        <button type="button" id="play"></button>
+        <button type="button" id="pin" aria-pressed="false">Pin curve</button>
+        <span id="pace"></span>
+      </div>
+      <svg id="plot" role="img"></svg>
+    </div>
+    <form class="ctl" id="ctl" onsubmit="return false"></form>
+  </div>
+  <div class="under">
+    <dl id="figs"></dl>
+    <p class="why" id="why"></p>
+  </div>
+</main>
+<footer>Simulation for learning. Typical textbook values, not a specific product, and not a substitute for a registered engineer.</footer>
 <script src="lab-physics.js"></script>
-<script>
-{
-const P = window.LabPhysics;
-const $ = (id) => document.getElementById(id);
-const fmt = (x, d = 2) => (x === null || !isFinite(x)) ? "–" : Number(x).toLocaleString("en-GB", { maximumFractionDigits: d, minimumFractionDigits: d });
-
-// ---------- generic line plot, drawn at the element's own width
-function plot(svg, o) {
-  const W = svg.clientWidth || 600, H = svg.clientHeight || 340, m = { l: 58, r: 14, t: 14, b: 44 };
-  const xs = o.series.flatMap(s => s.pts.map(p => p[0])), ys = o.series.flatMap(s => s.pts.map(p => p[1])).concat(o.hlines ? o.hlines.map(h => h.y) : []);
-  let x0 = o.xmin ?? Math.min(...xs), x1 = o.xmax ?? Math.max(...xs), y0 = o.ymin ?? Math.min(...ys), y1 = o.ymax ?? Math.max(...ys);
-  if (y1 - y0 < 1e-12) { y0 -= 1; y1 += 1; }
-  const pad = (y1 - y0) * 0.08; if (o.ymin === undefined) y0 -= pad; if (o.ymax === undefined) y1 += pad;
-  const X = x => m.l + (x - x0) / (x1 - x0) * (W - m.l - m.r), Y = y => H - m.b - (y - y0) / (y1 - y0) * (H - m.t - m.b);
-  const ticks = (a, b, n) => { const s = Math.pow(10, Math.floor(Math.log10((b - a) / n))); const st = [1, 2, 5, 10].map(k => k * s).find(k => (b - a) / k <= n) || s * 10; const out = []; for (let v = Math.ceil(a / st) * st; v <= b + 1e-9; v += st) out.push(+v.toPrecision(10)); return out; };
-  let g = "";
-  for (const t of ticks(y0, y1, 6)) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--grid)"/><text x="${m.l - 8}" y="${Y(t) + 4}" text-anchor="end">${(+t).toLocaleString("en-GB")}</text>`;
-  for (const t of ticks(x0, x1, Math.max(3, Math.floor(W / 90)))) g += `<line x1="${X(t)}" x2="${X(t)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--grid)"/><text x="${X(t)}" y="${H - m.b + 18}" text-anchor="middle">${(+t).toLocaleString("en-GB")}</text>`;
-  for (const h of o.hlines || []) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(h.y)}" y2="${Y(h.y)}" stroke="var(--soft)" stroke-dasharray="5 4"/><text x="${W - m.r}" y="${Y(h.y) - 6}" text-anchor="end">${h.label}</text>`;
-  for (const s of o.series) {
-    const d = s.pts.filter(p => isFinite(p[1])).map((p, i) => `${i ? "L" : "M"}${X(p[0]).toFixed(1)},${Y(Math.max(y0, Math.min(y1, p[1]))).toFixed(1)}`).join("");
-    g += `<path d="${d}" fill="none" stroke="${s.colour}" stroke-width="${s.w || 2.5}" ${s.dash ? `stroke-dasharray="${s.dash}"` : ""} stroke-linejoin="round"/>`;
-    if (s.label) { const p = s.pts[Math.floor(s.pts.length * (s.at ?? 0.7))]; g += `<text x="${X(p[0])}" y="${Y(p[1]) - 10}" style="fill:${s.colour};font-weight:600">${s.label}</text>`; }
-  }
-  for (const k of o.marks || []) g += `<circle cx="${X(k.x)}" cy="${Y(k.y)}" r="6" fill="var(--accent)"/><text x="${X(k.x) + 10}" y="${Y(k.y) + 18}" style="fill:var(--ink)">${k.label}</text>`;
-  g += `<text x="${(m.l + W - m.r) / 2}" y="${H - 6}" text-anchor="middle">${o.xlabel}</text><text transform="translate(14 ${(m.t + H - m.b) / 2}) rotate(-90)" text-anchor="middle">${o.ylabel}</text>`;
-  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-  svg.innerHTML = g;
-}
-
-// ---------- the five modules: controls + what to draw
-const C1 = "var(--blue2)", C2 = "var(--trace2)", C3 = "var(--soft)";
-const MODS = [
- { id: "rlc", name: "RLC circuit", q: "A step of voltage hits a series resistor, inductor and capacitor. Does the capacitor voltage overshoot?",
-   ctl: [["R", "Resistance", 1, 500, 1, 40, "Ω"], ["L", "Inductance", 1, 50, 1, 10, "mH"], ["C", "Capacitance", 0.1, 10, 0.1, 1, "µF"], ["V", "Step voltage", 1, 24, 1, 12, "V"]],
-   run(v) {
-     const p = { R: v.R, L: v.L / 1e3, C: v.C / 1e6, V: v.V }, s = P.rlcSummary(p);
-     const w0 = 2 * Math.PI * s.f0, tEnd = Math.min(8 * Math.max(1 / (s.zeta * w0), 2 * s.zeta / w0), 0.05);
-     const pts = Array.from({ length: 600 }, (_, k) => { const t = k / 599 * tEnd; return [t * 1e3, P.rlcStep(p, t).vc]; });
-     return { figs: [["Damping ratio ζ", fmt(s.zeta, 3), s.zeta < 1], ["Natural frequency", fmt(s.f0, 0) + " Hz"], ["Overshoot", fmt(s.overshootPct, 1) + " %"], ["Response", s.zeta < 1 ? "rings" : s.zeta > 1 ? "creeps up" : "critical"]],
-       plot: { series: [{ pts, colour: C1 }], hlines: [{ y: v.V, label: "final value" }], xlabel: "Time (ms)", ylabel: "Capacitor voltage (V)", ymin: 0 },
-       note: "Closed-form solution, checked against the lab's own circuit simulator (project 06) to 0.002 V." };
-   } },
- { id: "converter", name: "DC-DC converter", q: "How do duty cycle and load change the output voltage and the inductor current?",
-   sel: ["topo", "Topology", [["buck", "Buck (step down)"], ["boost", "Boost (step up)"], ["buck-boost", "Buck-boost"]], "boost"],
-   ctl: [["D", "Duty cycle", 0.05, 0.85, 0.01, 0.5, ""], ["vin", "Input voltage", 5, 48, 1, 12, "V"], ["R", "Load resistance", 2, 400, 1, 10, "Ω"], ["L", "Inductance", 10, 500, 5, 100, "µH"], ["fsw", "Switching frequency", 10, 200, 5, 50, "kHz"], ["C", "Capacitance", 22, 1000, 2, 220, "µF"]],
-   run(v) {
-     const c = P.converter({ topo: v.topo, vin: v.vin, D: v.D, R: v.R, L: v.L / 1e6, C: v.C / 1e6, fsw: v.fsw * 1e3 });
-     const Tus = 1e3 / v.fsw, pts = [];
-     for (let k = 0; k < 3; k++) for (const [f, i] of c.wave) pts.push([(k + f) * Tus, i]);
-     return { figs: [["Mode", c.ccm ? "continuous" : "discontinuous", !c.ccm], ["Output voltage", fmt(c.vout, 2) + " V"], ["Inductor ripple", fmt(c.dI, 2) + " A"], ["Output ripple", c.dV === null ? "–" : fmt(c.dV * 1e3, 0) + " mV"], ["Right-half-plane zero", v.topo === "buck" ? "none (buck)" : !c.ccm ? "not in this mode" : fmt(c.rhpZeroHz / 1e3, 1) + " kHz"]],
-       plot: { series: [{ pts, colour: C1, w: 2.5 }], hlines: [{ y: c.iavg, label: "average" }], xlabel: "Time (µs), three switching periods", ylabel: "Inductor current (A)", ymin: 0 },
-       note: c.ccm ? "Ideal-switch steady state. Matches the switched simulation (project 11) to 0.1 %." : "Light load: the inductor current reaches zero each period, so the output rises above the textbook D-formula. The DCM formula used here matches the switched simulation to 1 part in 10⁶." };
-   } },
- { id: "frequency", name: "Grid frequency", q: "A power station trips. How fast and how far does the frequency fall?",
-   ctl: [["H", "Inertia H", 0.5, 10, 0.5, 4, "s"], ["dP", "Generation lost", 1, 15, 0.5, 5, "%"], ["R", "Governor droop", 2, 10, 0.5, 5, "%"], ["Tg", "Governor time constant", 1, 15, 0.5, 6, "s"], ["D", "Load damping D", 0, 3, 0.1, 1, ""]],
-   run(v) {
-     const p = { H: v.H, dP: v.dP / 100, R: v.R / 100, Tg: v.Tg, D: v.D, f0: 50 }, s = P.frequencySummary(p);
-     const pts = Array.from({ length: 601 }, (_, k) => [k * 0.05, 50 + P.frequency(p, k * 0.05)]);
-     const base = Array.from({ length: 601 }, (_, k) => [k * 0.05, 50 + P.frequency({ ...p, H: 2 * v.H }, k * 0.05)]);
-     return { figs: [["Initial fall rate", fmt(s.rocof, 2) + " Hz/s"], ["Lowest point", fmt(50 + s.nadir, 3) + " Hz", true], ["Reached at", fmt(s.tNadir, 1) + " s"], ["Settles at", fmt(50 + s.settled, 3) + " Hz"]],
-       plot: { series: [{ pts, colour: C1, label: `H = ${v.H} s`, at: 0.08 }, { pts: base, colour: C3, dash: "6 5", w: 1.8, label: `twice the inertia`, at: 0.55 }], marks: [{ x: s.tNadir, y: 50 + s.nadir, label: `${fmt(50 + s.nadir, 2)} Hz` }], xlabel: "Time after the trip (s)", ylabel: "Frequency (Hz)" },
-       note: "Exact solution of the one-area model, identical to the Python model (project 13) to 1e-11 Hz. Less inertia, as more of the grid runs on inverters, means a faster and deeper fall." };
-   } },
- { id: "swing", name: "Generator stability", q: "A fault hits next to a generator. How quickly must protection clear it?",
-   ctl: [["tc", "Clearing time", 20, 600, 5, 200, "ms"], ["H", "Inertia H", 1, 10, 0.5, 5, "s"], ["Pm", "Mechanical power", 0.3, 1.0, 0.05, 0.8, "pu"], ["Xf", "Reactance during the fault", 0.5, 5, 0.1, 2, "pu"]],
-   chk: ["bolted", "Bolted fault at the generator (no power gets through)", true],
-   run(v) {
-     const p = { H: v.H, f: 50, Pm: v.Pm, E: 1.17, V: 1, Xpre: 0.65, Xpost: 0.85, Xfault: v.bolted ? Infinity : v.Xf };
-     if (v.Pm >= p.E * p.V / p.Xpost) return { figs: [["Result", "no stable operating point"]], plot: { series: [{ pts: [[0, 0], [1, 0]], colour: C3 }], xlabel: "", ylabel: "" }, note: "Mechanical power exceeds what the post-fault network can carry." };
-     const r = P.swing(p, v.tc / 1e3, 2.0), cct = P.criticalClearingTime(p), dc = P.criticalAngle(p);
-     const pts = r.trace.map(([t, d]) => [t, d * 180 / Math.PI]);
-     return { figs: [["Verdict", r.stable ? "stays in step" : "loses step", !r.stable, r.stable ? "ok" : "bad"], ["Critical clearing time", fmt(cct * 1e3, 0) + " ms", true], ["Critical angle", fmt(dc * 180 / Math.PI, 1) + "°"], ["Starting angle", fmt(r.delta0 * 180 / Math.PI, 1) + "°"]],
-       plot: { series: [{ pts, colour: r.stable ? C1 : "var(--accent)" }], hlines: [{ y: r.deltaMaxAllowed * 180 / Math.PI, label: "point of no return" }], xlabel: "Time (s)", ylabel: "Rotor angle (degrees)", ymin: 0, ymax: 200, xmin: 0, xmax: 2 },
-       note: "Classical single machine against an infinite bus, solved step by step. Matches the Python model (project 07) to 0.05 ms in critical clearing time." };
-   } },
- { id: "motor", name: "Motor starting", q: "Will a 4-pole induction motor start its load at reduced voltage?",
-   ctl: [["vpct", "Supply voltage", 40, 110, 1, 100, "% of 400 V"], ["load", "Load torque (constant)", 0, 450, 5, 160, "N·m"], ["deep", "Deep-bar effect", 0, 4, 0.1, 2, ""]],
-   run(v) {
-     const m = { Vline: 400 * v.vpct / 100, f: 50, poles: 4, R1: 0.30, X1: 1.10, R2: 0.28, X2: 1.40, Xm: 32, Rc: 600, deepBar: v.deep };
-     const T = [], I = [];
-     for (let k = 0; k <= 400; k++) { const s = Math.max(1 - k / 400, 0.002), o = P.motorPoint(m, s); T.push([o.speedRpm, o.torque]); I.push([o.speedRpm, o.Iline]); }
-     const st = P.motorPoint(m, 1), tmax = Math.max(...T.map(p => p[1]));
-     const starts = T.every(p => p[1] > v.load || p[0] > 1400);
-     return { figs: [["Starting torque", fmt(st.torque, 0) + " N·m"], ["Starting current", fmt(st.Iline, 0) + " A", true], ["Breakdown torque", fmt(tmax, 0) + " N·m"], ["Result", starts ? "accelerates" : "stalls", !starts, starts ? "ok" : "bad"]],
-       plot: { series: [{ pts: T, colour: C1, label: "motor torque", at: 0.3 }, { pts: [[0, v.load], [1500, v.load]], colour: C2, w: 2, label: "load", at: 0.05 }], xlabel: "Speed (rpm)", ylabel: "Torque (N·m)", ymin: 0, xmin: 0, xmax: 1500 },
-       note: "Equivalent-circuit model with a simple deep-bar rotor, identical to the Python model (project 08). Torque falls with the square of voltage: at 58 % voltage (star-delta) the motor makes a third of its torque." };
-   } }
-];
-
-// ---------- build the page
-$("tabs").innerHTML = MODS.map(m => `<a href="#${m.id}" id="tab-${m.id}">${m.name}</a>`).join("");
-$("main").innerHTML = MODS.map(m => `
-<section class="mod" id="mod-${m.id}" hidden>
- <div class="ctl"><h2>${m.name}</h2><p class="q">${m.q}</p>
-  ${m.sel ? `<label for="${m.id}-${m.sel[0]}">${m.sel[1]}</label><select id="${m.id}-${m.sel[0]}">${m.sel[2].map(([v, t]) => `<option value="${v}" ${v === m.sel[3] ? "selected" : ""}>${t}</option>`).join("")}</select>` : ""}
-  ${m.ctl.map(([k, t, a, b, s, d, u]) => `<label for="${m.id}-${k}">${t} <b id="${m.id}-${k}-out"></b></label><input type="range" id="${m.id}-${k}" min="${a}" max="${b}" step="${s}" value="${d}" data-unit="${u}">`).join("")}
-  ${m.chk ? `<label class="chk"><input type="checkbox" id="${m.id}-${m.chk[0]}" ${m.chk[2] ? "checked" : ""}> ${m.chk[1]}</label>` : ""}
-  <button type="button" id="${m.id}-reset">Reset to defaults</button>
- </div>
- <div class="view"><div class="figs" id="${m.id}-figs"></div><svg id="${m.id}-plot" role="img" aria-label="${m.name} plot"></svg><p class="note" id="${m.id}-note"></p></div>
-</section>`).join("");
-
-function values(m) {
-  const v = {};
-  for (const [k] of m.ctl) { const e = $(`${m.id}-${k}`); v[k] = +e.value; $(`${m.id}-${k}-out`).textContent = `${(+e.value).toLocaleString("en-GB")} ${e.dataset.unit}`.trim(); }
-  if (m.sel) v[m.sel[0]] = $(`${m.id}-${m.sel[0]}`).value;
-  if (m.chk) v[m.chk[0]] = $(`${m.id}-${m.chk[0]}`).checked;
-  return v;
-}
-function render(m) {
-  const r = m.run(values(m));
-  $(`${m.id}-figs`).innerHTML = r.figs.map(([t, val, hot, cls]) => `<div class="fig ${hot ? "hot" : ""}"><span>${t}</span><strong class="${cls ? "verdict " + cls : ""}">${val}</strong></div>`).join("");
-  plot($(`${m.id}-plot`), r.plot);
-  $(`${m.id}-note`).textContent = r.note;
-}
-for (const m of MODS) {
-  let queued = 0;  // a fast drag fires many events per frame: draw once per frame
-  $(`mod-${m.id}`).addEventListener("input", () => { queued ||= requestAnimationFrame(() => { queued = 0; render(m); }); });
-  $(`${m.id}-reset`).addEventListener("click", () => {
-    for (const [k, , , , , d] of m.ctl) $(`${m.id}-${k}`).value = d;
-    if (m.sel) $(`${m.id}-${m.sel[0]}`).value = m.sel[3];
-    if (m.chk) $(`${m.id}-${m.chk[0]}`).checked = m.chk[2];
-    render(m);
-  });
-}
-function show() {
-  const id = (location.hash || "#rlc").slice(1), cur = MODS.find(m => m.id === id) || MODS[0];
-  for (const m of MODS) { $(`mod-${m.id}`).hidden = m !== cur; $(`tab-${m.id}`).toggleAttribute("aria-current", m === cur); if (m === cur) $(`tab-${m.id}`).setAttribute("aria-current", "page"); }
-  render(cur);
-}
-addEventListener("hashchange", show);
-const plotWatcher = new ResizeObserver(() => { const id = (location.hash || "#rlc").slice(1); const m = MODS.find(x => x.id === id) || MODS[0]; render(m); });
-plotWatcher.observe($("main"));
-show();
-}
-</script>
+<script src="lab.js"></script>
 </body>
 </html>
