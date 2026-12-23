@@ -3,7 +3,7 @@
 "use strict";
 (() => {
 const P = window.LabPhysics, $ = (id) => document.getElementById(id), TAU = 2 * Math.PI;
-const fmt = (x, d = 2) => x === null || !isFinite(x) ? "–" : Number(x).toLocaleString("en-GB", { maximumFractionDigits: d, minimumFractionDigits: d });
+const fmt = (x, d = 2) => x === null || !isFinite(x) ? "–" : Number(x).toLocaleString("en-GB", { maximumFractionDigits: d, minimumFractionDigits: d, signDisplay: "negative" }).replace("-", "−");
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const C = { silk: "#f2f7f3", soft: "#b4d2c5", dim: "#2c7c63", gold: "#f0c04a", red: "#ff7a66", blue: "#7cc4ff", deep: "#06332a" };
 
@@ -108,7 +108,7 @@ const MODS = [
      const p = { H: v.H, dP: v.dP / 100, R: v.R / 100, Tg: v.Tg, F: .3, D: v.D, f0: 50 }, s = P.frequencySummary(p), df = (t) => P.frequency(p, t);
      const pts = Array.from({ length: 401 }, (_, k) => [k * .075, 50 + df(k * .075)]), turn = [0];
      for (let k = 1; k <= 600; k++) turn.push(turn[k - 1] + .025 * (df((k - 1) * .05) + df(k * .05)));  // turns gained against 50 Hz
-     return { s, dur: 12, pace: "30 seconds in 12",
+     return { s, dur: 12, pace: "30 s shown in 12 s",
        answer: `It falls to ${fmt(50 + s.nadir, 2)} Hz in ${fmt(s.tNadir, 1)} s, then settles at ${fmt(50 + s.settled, 2)} Hz.`,
        figs: [["First fall rate", fmt(s.rocof, 2) + " Hz/s"], ["Lowest point", fmt(50 + s.nadir, 2) + " Hz"], ["Settles at", fmt(50 + s.settled, 2) + " Hz"]],
        why: "Every turning generator slows down and gives up stored energy to fill the gap. More inertia buys time. The governors then open the valves, but droop means they stop short of 50 Hz.",
@@ -148,14 +148,14 @@ const MODS = [
        mark: (u) => [u * 2, at(u * 2) * 180 / Math.PI],
        alt: "A generator rotor held to the grid by a spring. It swings ahead during the fault.",
        draw(u) {
-         const t = u * 2, d = at(t), fault = t < tc, lost = d > r.deltaMaxAllowed, Pe = fault ? (v.bolted ? 0 : p.E / p.Xfault * Math.sin(d)) : p.E / p.Xpost * Math.sin(d), cx = 185, cy = 150;
+         const t = u * 2, d = at(t), fault = t < tc, lost = d > r.deltaMaxAllowed, Pe = fault ? (v.bolted ? 0 : p.E / p.Xfault * Math.sin(d)) : p.E / p.Xpost * Math.sin(d), cx = 185, cy = 162;
          disc(cx, cy, 118, null, fault ? C.red : C.dim, 10);
-         g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, 104, -Math.PI / 2, -Math.PI / 2 + Math.min(d, TAU)); g.closePath(); g.fillStyle = lost ? "#7a3a30" : "#12604a"; g.fill();
-         line([[cx, cy], [cx, cy - 106]], C.blue, 6); text("grid", cx - 12, cy - 88, C.blue, "right", 700);
+         g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, 104, -Math.PI / 2, -Math.PI / 2 + Math.min(d, TAU), d < 0); g.closePath(); g.fillStyle = lost ? "#7a3a30" : "#12604a"; g.fill();
+         line([[cx, cy], [cx, cy - 106]], C.blue, 6); text("grid", cx, cy - 134, C.blue, "center", 700);
          if (!lost) { const r0 = 74, pts = []; for (let k = 0; k <= 40; k++) { const a = -Math.PI / 2 + d * k / 40, rr = r0 + (k > 2 && k < 38 ? (k % 2 ? 8 : -8) : 0); pts.push([cx + rr * Math.cos(a), cy + rr * Math.sin(a)]); } line(pts, C.soft, 2.5); }
          rot(cx, cy, d, () => { g.fillStyle = lost ? C.red : C.gold; g.fillRect(-9, -104, 18, 122); }); disc(cx, cy, 17, C.deep, C.silk);
          text(fault ? "FAULT" : lost ? "Out of step" : "Fault cleared", 360, 52, fault || lost ? C.red : C.gold, "left", 800, 1.7);
-         text(`Rotor ${fmt(d * 180 / Math.PI, 0)}° ahead`, 360, 86, C.silk, "left");
+         text(`Rotor ${fmt(Math.abs(d) * 180 / Math.PI, 0)}° ${d < 0 ? "behind" : "ahead"}`, 360, 86, C.silk, "left");
          bar(410, 240, 118, 46, v.Pm / 1.4, C.gold, "turbine in", fmt(v.Pm, 2) + " pu"); bar(530, 240, 118, 46, Math.max(Pe, 0) / 1.4, C.blue, "power out", fmt(Pe, 2) + " pu");
        } };
    } },
@@ -198,10 +198,10 @@ const MODS = [
      const wave = (x) => parts.reduce((y, [h, a]) => y + a * Math.cos(h * TAU * x), 0), a1 = P.harmonicAmp(pulses, 1), start = -.25;  // begin on a zero crossing
      const pts = Array.from({ length: 801 }, (_, k) => [k / 40, v.Id * wave(k / 800 + start)]), pure = Array.from({ length: 201 }, (_, k) => [k / 10, v.Id * a1 * Math.cos(TAU * (k / 200 + start))]);
      return { s, dur: 9, pace: "slowed 450 times",
-       answer: `It bends it. The current is ${fmt(s.thd * 100, 0)} % distortion.`,
+       answer: `It chops it into blocks. Distortion is ${fmt(s.thd * 100, 0)} %.`,
        figs: [["Total distortion (THD)", fmt(s.thd * 100, 1) + " %"], ["Current drawn", fmt(s.rms * v.Id, 1) + " A rms"], ["Useful 50 Hz part", fmt(s.rms1 * v.Id, 1) + " A rms"], ["Distortion power factor", fmt(s.factor, 3)]],
        why: "A rectifier takes current in blocks, not in a smooth wave. Every block is a 50 Hz sine plus faster ones. The faster ones do no work, but they heat cables and transformers. More pulses cancel the lowest and largest of them.",
-       plot: { series: [{ pts }, { pts: pure, colour: C.blue, w: 2, label: "50 Hz part", at: .33 }], xlabel: "Time (ms), one cycle", ylabel: "Line current (A)" },
+       plot: { series: [{ pts }, { pts: pure, colour: C.blue, w: 2, label: "50 Hz part", at: .5 }], xlabel: "Time (ms), one cycle", ylabel: "Line current (A)" },
        mark: (u) => [u * 20, v.Id * wave(u + start)],
        alt: "Spinning arrows joined tip to tail. Each arrow is one harmonic, and the height of the last tip is the current. Bars show the size of each harmonic.",
        draw(u) {
@@ -220,7 +220,7 @@ const MODS = [
            const full = Math.abs(P.harmonicAmp(pulses, h) / a1), px = x0 + k * step, bh = full * H;
            if (full > 1e-9) { g.fillStyle = "#12604a"; g.fillRect(px, base - bh, step - 6, bh); if (h <= v.N) { g.fillStyle = h === 1 ? C.blue : C.gold; g.fillRect(px, base - bh * keep(h), step - 6, bh * keep(h)); } }
            else { g.fillStyle = "#12604a"; g.fillRect(px, base - 2, step - 6, 2); }
-           if (F < 17 || k % 2 === 0) text(h, px + (step - 6) / 2, base + 14, full > 1e-9 ? C.silk : C.dim, "center", 600, .8);
+           if (F < 17 || k % 2 === 0) text(h, px + (step - 6) / 2, base + 14, full > 1e-9 ? C.silk : "#7fae9c", "center", full > 1e-9 ? 700 : 500, .8);
          });
          text("size of each harmonic", x0 + w / 2 - 3, 280, C.soft, "center", 500, .9);
        } };
@@ -243,7 +243,7 @@ const MODS = [
        alt: "A power station feeds a town over a line of pylons. The town's windows dim as the voltage falls.",
        draw(u) {
          const s = state(u), lit = clamp((s.V / 132 - .45) / .5, .06, 1), ground = 232, n = Math.round(clamp(v.len / 48, 1, 5)), xa = 138, xb = 452, px = Array.from({ length: n }, (_, k) => xa + (xb - xa) * (k + 1) / (n + 1));
-         g.fillStyle = "#0b4334"; g.fillRect(0, ground, 640, 4);
+         g.fillStyle = "#0b4334"; g.fillRect(-400, ground, 1440, 4);
          // power station: two cooling towers and a hall
          [[34, 1], [74, 1]].forEach(([x, k]) => { g.beginPath(); g.moveTo(x - 24, ground); g.quadraticCurveTo(x - 8, ground - 55, x - 16, ground - 96 * k); g.lineTo(x + 16, ground - 96 * k); g.quadraticCurveTo(x + 8, ground - 55, x + 24, ground); g.closePath(); g.fillStyle = "#1a745a"; g.fill(); g.fillStyle = C.soft; g.fillRect(x - 16, ground - 96 * k, 32, 4); });
          g.fillStyle = C.dim; g.fillRect(94, ground - 40, 36, 40); g.fillStyle = C.gold; for (let k = 0; k < 3; k++) g.fillRect(99 + k * 10, ground - 31, 6, 9);
@@ -282,13 +282,13 @@ const MODS = [
          const kw = (x) => fmt(Math.abs(x), 1) + " kW";
          if (sun < 1) { const a = Math.PI * (1 - sun), sx = 330 + 240 * Math.cos(a), sy = 214 - 178 * Math.sin(a); for (let k = 0; k < 10; k++) rot(sx, sy, k * TAU / 10 + u * 6, () => line([[0, -23], [0, -30]], C.gold, 3)); disc(sx, sy, 17, C.gold); }
          else { const a = Math.PI * (1 - (sun - 1)), sx = 330 + 240 * Math.cos(a), sy = 214 - 178 * Math.sin(a); disc(sx, sy, 14, C.soft); disc(sx + 7, sy - 4, 12, C.deep); [[190, 60], [262, 28], [420, 44], [500, 24], [590, 70], [230, 100]].forEach(([x, y]) => disc(x, y, 1.8, C.soft)); }
-         g.fillStyle = "#0b4334"; g.fillRect(0, ground, 640, 4);
+         g.fillStyle = "#0b4334"; g.fillRect(-400, ground, 1440, 4);
          wire([[100, 196], [262, 196]], d.grid, C.blue); wire([[498, 196], [398, 196]], d.bat, C.gold);
          // pylon, house, battery
          const live = !d.cut; line([[52, ground], [66, 112], [72, 98], [78, 112], [92, ground]], live ? C.silk : C.red, 3); line([[56, 194], [83, 152], [68, 118]], live ? C.silk : C.red, 1.5); line([[88, 194], [61, 152], [76, 118]], live ? C.silk : C.red, 1.5); line([[46, 118], [98, 118]], live ? C.silk : C.red, 3); line([[52, 134], [92, 134]], live ? C.silk : C.red, 3);
          g.fillStyle = "#1a745a"; g.fillRect(264, 146, 132, ground - 146); g.beginPath(); g.moveTo(248, 148); g.lineTo(330, 90); g.lineTo(412, 148); g.closePath(); g.fillStyle = C.dim; g.fill();
          const on = d.dark ? "#0b3a2e" : C.gold; [[282, 164], [352, 164]].forEach(([x, y]) => { g.fillStyle = on; g.fillRect(x, y, 28, 26); line([[x + 14, y], [x + 14, y + 26]], "#1a745a", 2.5); line([[x, y + 13], [x + 28, y + 13]], "#1a745a", 2.5); }); g.fillStyle = C.deep; g.fillRect(319, 178, 22, ground - 178); disc(336, 204, 1.8, C.silk);
-         if (v.kwp) { const n = Math.ceil(v.kwp / 2), glow = d.pv / Math.max(v.kwp * .65, .01); rot(338, 91, Math.atan2(58, 82), () => { for (let k = 0; k < n; k++) { g.fillStyle = "#1d5c8f"; g.fillRect(4 + k * 18, -9, 16, 7); g.globalAlpha = glow; g.fillStyle = C.blue; g.fillRect(4 + k * 18, -9, 16, 7); g.globalAlpha = 1; } }); }
+         if (v.kwp) { const n = Math.ceil(v.kwp / 2), glow = d.pv / Math.max(v.kwp * .65, .01); rot(330, 90, Math.atan2(58, 82), () => { for (let k = 0; k < n; k++) { g.fillStyle = "#2f78b0"; g.fillRect(7 + k * 18, -8, 16, 9); g.globalAlpha = glow; g.fillStyle = "#c5e6ff"; g.fillRect(7 + k * 18, -8, 16, 9); g.globalAlpha = 1; } }); }
          if (v.kwh) { const h = 44 + v.kwh * 3.4, y = ground - h; g.fillStyle = C.silk; g.fillRect(514, y - 7, 18, 7); g.fillRect(498, y, 50, h); g.fillStyle = C.deep; g.fillRect(502, y + 4, 42, h - 8); g.fillStyle = d.soc < .101 ? C.red : C.gold; const f = (h - 14) * d.soc; g.fillRect(505, ground - 7 - f, 36, f); text(`${fmt(d.soc * 100, 0)} %`, 560, ground - h / 2, C.silk, "left", 800, 1.15); }
          text(clock(d.hour), 16, 30, C.silk, "left", 800, 2); text(d.dark ? "lights out" : d.cut ? "power cut" : "grid on", 16, 58, d.cut ? C.red : C.soft, "left", 600);
          text(d.cut ? "grid off" : `grid ${kw(d.grid)}`, 72, 254, d.cut ? C.red : C.soft, "center", 600); text(`house ${kw(d.dark ? 0 : d.load)}`, 330, 254, C.silk, "center", 700); text(`sun ${kw(d.pv)}`, 330, 280, C.gold, "center", 600);
@@ -304,7 +304,7 @@ const THEORY = {
  converter: { eqs: [["Buck", "V_o = D V_i"], ["Boost", "V_o = \\frac{V_i}{1 - D}"], ["Buck-boost", "V_o = -\\frac{D}{1 - D} V_i"], ["Current never stops while", "\\frac{2 L f}{R} > K_{\\text{crit}}"]],
    limits: ["Switch, diode and coil lose nothing. A real boost circuit cannot reach the highest ratios shown here.", "It shows the settled state, not the start.", "The output capacitor is taken as large, so the output is nearly flat."],
    proof: "A separate simulation opens and closes the switch and follows the circuit 20 ns at a time until it settles. All five cases, heavy and light load, land within half a percent of the formulas." },
- harmonics: { eqs: [["Orders present", "h = k p ± 1"], ["Size of each", "\\frac{I_h}{I_1} = \\frac{1}{h}"], ["Distortion", "\\text{THD} = \\frac{\\sqrt{I_3^2 + I_5^2 + I_7^2 + …}}{I_1}"]],
+ harmonics: { eqs: [["Orders present, p pulses, k = 1, 2, 3", "h = k p ± 1"], ["Size of each", "\\frac{I_h}{I_1} = \\frac{1}{h}"], ["Distortion", "\\text{THD} = \\frac{\\sqrt{I_3^2 + I_5^2 + I_7^2 + …}}{I_1}"]],
    limits: ["The DC side is perfectly smooth. A small drive with a capacitor and no choke is far worse.", "The current switches at once. Real grid reactance rounds the corners and shrinks the high orders.", "A filter here only removes current. A real one can also resonate with the grid.", "The slider for harmonics changes the drawing and the curve. The THD figure always counts every order."],
    proof: "A square wave is published at 48.3 % THD. This model gives 48.34 %, and adding 100,000 harmonics one by one gives the same." },
  motor: { eqs: [["Torque", "T = \\frac{3 I_2^2 R_2}{s ω_s}"], ["Slip", "s = \\frac{n_s - n}{n_s}"], ["Field speed", "n_s = \\frac{120 f}{p}"]],
@@ -328,7 +328,7 @@ MODS.sort((a, b) => Object.keys(THEORY).indexOf(a.id) - Object.keys(THEORY).inde
 // ---------- plot
 let scale = null;
 function plot(o, pinned) {
-  const svg = $("plot"), W = svg.clientWidth || 600, H = svg.clientHeight || 270, m = { l: 60, r: 18, t: 22, b: 44 };
+  const svg = $("plot"), W = svg.clientWidth || 600, H = svg.clientHeight || 270, m = { l: 60, r: o.xname ? 28 : 22, t: 22, b: 44 };
   const all = pinned ? [{ ...pinned, pinned: true }, ...o.series] : o.series, xs = all.flatMap((s) => s.pts.map((p) => p[0])), ys = all.flatMap((s) => s.pts.map((p) => p[1])).concat((o.hlines || []).map((h) => h.y));
   let x0 = o.xmin ?? Math.min(...xs), x1 = o.xmax ?? Math.max(...xs), y0 = o.ymin ?? Math.min(...ys), y1 = o.ymax ?? Math.max(...ys);
   if (y1 - y0 < 1e-12) { y0 -= 1; y1 += 1; }
@@ -336,11 +336,11 @@ function plot(o, pinned) {
   const X = (x) => m.l + (x - x0) / (x1 - x0) * (W - m.l - m.r), Y = (y) => H - m.b - (clamp(y, y0, y1) - y0) / (y1 - y0) * (H - m.t - m.b);
   const ticks = (a, b, n) => { const s = 10 ** Math.floor(Math.log10((b - a) / n)), st = [1, 2, 5, 10].map((k) => k * s).find((k) => (b - a) / k <= n) || s * 10, out = []; for (let v = Math.ceil(a / st) * st; v <= b + 1e-9; v += st) out.push(+v.toPrecision(10)); return out; };
   let h = "";
-  if (o.band) h += `<rect x="${X(o.band[0])}" y="${m.t}" width="${X(o.band[1]) - X(o.band[0])}" height="${H - m.t - m.b}" fill="${C.red}" opacity=".22"/><text x="${X(o.band[0]) + 8}" y="${m.t + 18}" style="fill:${C.red};font-weight:650">${o.band[2]}</text>`;
-  for (const t of ticks(y0, y1, Math.max(3, Math.floor(H / 55)))) h += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(t)}" y2="${Y(t)}" stroke="#145a47"/><text x="${m.l - 9}" y="${Y(t) + 4}" text-anchor="end">${t.toLocaleString("en-GB")}</text>`;
-  for (const t of o.xticks || ticks(x0, x1, Math.max(3, Math.floor(W / 90)))) h += `<text x="${X(t)}" y="${H - m.b + 18}" text-anchor="middle">${o.xname ? o.xname(t) : t.toLocaleString("en-GB")}</text>`;
+  if (o.band) h += `<rect x="${X(o.band[0])}" y="${m.t}" width="${X(o.band[1]) - X(o.band[0])}" height="${H - m.t - m.b}" fill="${C.red}" opacity=".22"/><text x="${(X(o.band[0]) + X(o.band[1])) / 2}" y="${m.t - 7}" text-anchor="middle" style="fill:${C.red};font-weight:650">${o.band[2]}</text>`;
+  for (const t of ticks(y0, y1, Math.max(3, Math.floor(H / 55)))) h += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(t)}" y2="${Y(t)}" stroke="#145a47"/><text x="${m.l - 9}" y="${Y(t) + 4}" text-anchor="end">${fmt(t, 6).replace(/\.?0+$/, "")}</text>`;
+  for (const t of o.xticks?.filter((_, k) => W > 560 || k % 2 === 0) || ticks(x0, x1, Math.max(3, Math.floor(W / 90)))) h += `<text x="${X(t)}" y="${H - m.b + 18}" text-anchor="middle">${o.xname ? o.xname(t) : t.toLocaleString("en-GB")}</text>`;
   for (const l of o.hlines || []) h += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(l.y)}" y2="${Y(l.y)}" stroke="${C.soft}" stroke-dasharray="3 6"/><text x="${W - m.r}" y="${Y(l.y) - 7}" text-anchor="end">${l.label}</text>`;
-  if (o.vline) h += `<line x1="${X(o.vline.x)}" x2="${X(o.vline.x)}" y1="${m.t}" y2="${H - m.b}" stroke="${C.blue}" stroke-width="2.5"/><text x="${X(o.vline.x) - 7}" y="${H - m.b - 9}" text-anchor="end" style="fill:${C.blue};font-weight:700">${o.vline.label}</text>`;
+  if (o.vline) h += `<line x1="${X(o.vline.x)}" x2="${X(o.vline.x)}" y1="${m.t}" y2="${H - m.b}" stroke="${C.blue}" stroke-width="2.5"/><text x="${X(o.vline.x) - 7}" y="${(m.t + H - m.b) / 2 + 5}" text-anchor="end" style="fill:${C.blue};font-weight:700">${o.vline.label}</text>`;
   for (const s of all) {
     const colour = s.pinned ? C.soft : s.colour || (o.bad ? C.red : C.gold);
     h += `<path d="${s.pts.map((p, i) => `${i ? "L" : "M"}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("")}" fill="none" stroke="${colour}" stroke-width="${s.pinned ? 2 : s.w || 3.5}" ${s.pinned ? 'stroke-dasharray="7 6"' : ""} stroke-linejoin="round"/>`;
@@ -364,10 +364,10 @@ function tex(s) {
       if (name === "frac") { const a = atom(); return `<mfrac>${a}${atom()}</mfrac>`; }
       if (name === "sqrt") return `<msqrt>${atom()}</msqrt>`;
       if (name === "text") { const j = s.indexOf("}", i), r = `<mtext>${s.slice(i + 1, j)}</mtext>`; i = j + 1; return r; }
-      return `<mi>${name}</mi>`;  // sin, cos and so on
+      return `<mspace width=".17em"></mspace><mi>${name}</mi><mspace width=".17em"></mspace>`;  // sin, cos and so on
     }
     const n = /^[\d.]+/.exec(s.slice(i)); if (n) { i += n[0].length; return `<mn>${n[0]}</mn>`; }
-    const c = s[i++]; return /\p{L}/u.test(c) ? `<mi>${c}</mi>` : `<mo>${{ "-": "−", "<": "&lt;", ">": "&gt;", "*": "·" }[c] || c}</mo>`;
+    const c = s[i++]; return /\p{L}/u.test(c) ? `<mi>${c}</mi>` : /[()]/.test(c) ? `<mo stretchy="false" lspace="0" rspace="0">${c}</mo>` : `<mo>${{ "-": "−", "<": "&lt;", ">": "&gt;", "*": "·" }[c] || c}</mo>`;
   };
   const row = (end) => { let out = ""; for (skip(); i < s.length && s[i] !== end; skip()) { let a = atom(), lo, hi; while (s[i] === "_" || s[i] === "^") s[i++] === "_" ? lo = atom() : hi = atom(); out += lo && hi ? `<msubsup>${a}${lo}${hi}</msubsup>` : lo ? `<msub>${a}${lo}</msub>` : hi ? `<msup>${a}${hi}</msup>` : a; } return `<mrow>${out}</mrow>`; };
   return row();
