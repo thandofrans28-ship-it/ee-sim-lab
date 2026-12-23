@@ -35,6 +35,11 @@ function charge(path, shift, spacing = 26) {
     disc(a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]), 4.5, C.gold);
   }
 }
+// the same along an open wire: dots enter at one end and leave at the other
+function open(path, shift, colour = C.gold, spacing = 30, r = 4.5) {
+  const seg = path.slice(1).map((p, i) => Math.hypot(p[0] - path[i][0], p[1] - path[i][1])), total = seg.reduce((a, b) => a + b, 0);
+  for (let s0 = ((shift % spacing) + spacing) % spacing; s0 < total; s0 += spacing) { let s = s0, i = 0; while (i < seg.length - 1 && s > seg[i]) s -= seg[i++]; const f = s / seg[i], a = path[i], b = path[i + 1]; disc(a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]), r, colour); }
+}
 // upright bar with a name and value under it
 const bar = (x, y, h, w, frac, colour, name, val) => { g.fillStyle = "#12604a"; g.fillRect(x - w / 2, y - h, w, h); g.fillStyle = colour; const f = clamp(frac, 0, 1) * h; g.fillRect(x - w / 2, y - f, w, f); text(name, x, y + 17, C.soft, "center", 500, .9); text(val, x, y + 37, C.silk, "center", 700); };
 
@@ -97,10 +102,10 @@ const MODS = [
        } };
    } },
  { id: "frequency", name: "Grid frequency", q: "A power station trips. How far does the grid sag?",
-   ctl: [["H", "Inertia H", .5, 10, .5, 4, "s"], ["dP", "Generation lost", 1, 15, .5, 5, "%"], ["R", "Governor droop", 2, 10, .5, 5, "%"], ["Tg", "Governor time constant", 1, 15, .5, 6, "s"], ["D", "Load damping", 0, 3, .1, 1, ""]],
+   ctl: [["H", "Inertia H", .5, 10, .5, 4, "s"], ["dP", "Generation lost", 1, 15, .5, 5, "%"], ["R", "Governor droop", 2, 10, .5, 5, "%"], ["Tg", "Reheat time constant", 1, 15, .5, 8, "s"], ["D", "Load damping", 0, 3, .1, 1, ""]],
    goal: ["Lose 10 % of generation and keep the grid above 49.5 Hz.", (r, v) => v.dP === 10 && 50 + r.s.nadir >= 49.5],
    run(v) {
-     const p = { H: v.H, dP: v.dP / 100, R: v.R / 100, Tg: v.Tg, D: v.D, f0: 50 }, s = P.frequencySummary(p), df = (t) => P.frequency(p, t);
+     const p = { H: v.H, dP: v.dP / 100, R: v.R / 100, Tg: v.Tg, F: .3, D: v.D, f0: 50 }, s = P.frequencySummary(p), df = (t) => P.frequency(p, t);
      const pts = Array.from({ length: 401 }, (_, k) => [k * .075, 50 + df(k * .075)]), turn = [0];
      for (let k = 1; k <= 600; k++) turn.push(turn[k - 1] + .025 * (df((k - 1) * .05) + df(k * .05)));  // turns gained against 50 Hz
      return { s, dur: 12, pace: "30 seconds in 12",
@@ -131,7 +136,7 @@ const MODS = [
    chk: ["bolted", "Dead short at the generator", true], off: (v) => v.bolted ? ["Xf"] : [],
    goal: ["Clear the fault as late as you dare: stay in step with under 10 ms to spare.", (r) => r.ok && r.spare < 10],
    run(v) {
-     const p = { H: v.H, f: 50, Pm: v.Pm, E: 1.17, V: 1, Xpre: .65, Xpost: .85, Xfault: v.bolted ? Infinity : v.Xf }, tc = v.tc / 1e3;
+     const p = { H: v.H, f: 50, Pm: v.Pm, E: 1.17, V: 1, Xpre: .65, Xpost: .8, Xfault: v.bolted ? Infinity : v.Xf }, tc = v.tc / 1e3;
      const r = P.swing(p, tc, 2), cct = P.criticalClearingTime(p), never = cct >= 1.5, ok = never || tc < cct, spare = never ? Infinity : Math.abs(cct - tc) * 1e3;
      const pts = r.trace.map(([t, d]) => [t, d * 180 / Math.PI]), last = r.trace[r.trace.length - 1];
      const at = (t) => { const tr = r.trace; let a = 0, b = tr.length - 1; if (t >= last[0]) return last[1]; while (b - a > 1) { const m = (a + b) >> 1; tr[m][0] <= t ? a = m : b = m; } const k = (t - tr[a][0]) / (tr[b][0] - tr[a][0]); return tr[a][1] + k * (tr[b][1] - tr[a][1]); };
@@ -164,7 +169,7 @@ const MODS = [
      const runsAt = (T, n) => { let best = 0; T.forEach((o, k) => { if (o.torque > T[best].torque) best = k; }); return n >= T[best].speedRpm; };
      const T = sweep(v.vpct), n = stop(T), ok = runsAt(T, n), at = (rpm) => { const x = rpm / 1500 * 300, k = Math.min(Math.floor(x), 299), q = x - k; return { torque: T[k].torque + q * (T[k + 1].torque - T[k].torque), I: T[k].Iline + q * (T[k + 1].Iline - T[k].Iline) }; };
      const pts = T.map((o) => [o.speedRpm, o.torque]), rise = .78, speed = (u) => n * Math.min(u / rise, 1);
-     return { ok, bad: !ok, runs: (pct) => { const t = sweep(pct); return runsAt(t, stop(t)); }, dur: 10, pace: "speed sweep",
+     return { ok, bad: !ok, runs: (pct) => { const t = sweep(pct); return runsAt(t, stop(t)); }, dur: 10, pace: "speed sweep", seek: (x) => n ? clamp(x / n, 0, 1) * rise : 0,
        answer: ok ? `Yes. It runs at ${fmt(n, 0)} rpm.` : n < 1 ? "No. It cannot move the load at all." : `No. It sticks at ${fmt(n, 0)} rpm and overheats.`,
        figs: [["Starting torque", fmt(T[0].torque, 0) + " N·m"], ["Starting current", fmt(T[0].Iline, 0) + " A"], ["Highest torque", fmt(Math.max(...pts.map((p) => p[1])), 0) + " N·m"]],
        why: "Torque falls with the square of the voltage. At 58 % voltage, which is what star-delta starting gives, the motor makes about a third of its torque. Starting current stays far above running current until it speeds up.",
@@ -181,8 +186,144 @@ const MODS = [
          text(`${fmt(now, 0)} rpm`, 345, 46, C.gold, "left", 800, 2); text(`field ${fmt(1500, 0)} rpm, drawing ${fmt(I, 0)} A`, 345, 80, C.soft, "left", 500);
          const top = Math.max(v.load, ...pts.map((p) => p[1])); bar(395, 240, 118, 46, torque / top, ok ? C.gold : C.red, "motor", fmt(torque, 0) + " N·m"); bar(520, 240, 118, 46, v.load / top, C.blue, "load", v.load + " N·m");
        } };
+   } },
+ { id: "harmonics", name: "Harmonics", q: "What does a rectifier do to the current?",
+   sel: ["kind", "Rectifier", [["4", "Single-phase"], ["6", "Six-pulse"], ["12", "Twelve-pulse"]], "6"],
+   ctl: [["N", "Harmonics added up to", 1, 49, 2, 25, ""], ["f5", "5th harmonic filter", 0, 100, 5, 0, "%"], ["f7", "7th harmonic filter", 0, 100, 5, 0, "%"], ["Id", "DC current", 10, 500, 10, 100, "A"]],
+   off: (v) => v.kind === "12" ? ["f5", "f7"] : [],
+   goal: ["Keep the six-pulse rectifier and bring its distortion under 20 %.", (r, v) => v.kind === "6" && r.s.thd < .2],
+   run(v) {
+     const pulses = +v.kind, s = P.harmonics({ pulses, f5: v.f5 / 100, f7: v.f7 / 100 }), keep = (h) => h === 5 ? 1 - v.f5 / 100 : h === 7 ? 1 - v.f7 / 100 : 1;
+     const parts = []; for (let h = 1; h <= v.N; h += 2) { const a = P.harmonicAmp(pulses, h) * keep(h); if (Math.abs(a) > 1e-9) parts.push([h, a]); }
+     const wave = (x) => parts.reduce((y, [h, a]) => y + a * Math.cos(h * TAU * x), 0), a1 = P.harmonicAmp(pulses, 1), start = -.25;  // begin on a zero crossing
+     const pts = Array.from({ length: 801 }, (_, k) => [k / 40, v.Id * wave(k / 800 + start)]), pure = Array.from({ length: 201 }, (_, k) => [k / 10, v.Id * a1 * Math.cos(TAU * (k / 200 + start))]);
+     return { s, dur: 9, pace: "slowed 450 times",
+       answer: `It bends it. The current is ${fmt(s.thd * 100, 0)} % distortion.`,
+       figs: [["Total distortion (THD)", fmt(s.thd * 100, 1) + " %"], ["Current drawn", fmt(s.rms * v.Id, 1) + " A rms"], ["Useful 50 Hz part", fmt(s.rms1 * v.Id, 1) + " A rms"], ["Distortion power factor", fmt(s.factor, 3)]],
+       why: "A rectifier takes current in blocks, not in a smooth wave. Every block is a 50 Hz sine plus faster ones. The faster ones do no work, but they heat cables and transformers. More pulses cancel the lowest and largest of them.",
+       plot: { series: [{ pts }, { pts: pure, colour: C.blue, w: 2, label: "50 Hz part", at: .33 }], xlabel: "Time (ms), one cycle", ylabel: "Line current (A)" },
+       mark: (u) => [u * 20, v.Id * wave(u + start)],
+       alt: "Spinning arrows joined tip to tail. Each arrow is one harmonic, and the height of the last tip is the current. Bars show the size of each harmonic.",
+       draw(u) {
+         const cx = 172, cy = 146, R = 82; let x = cx, y = cy;
+         line([[cx - 150, cy], [cx + 150, cy]], "#12604a", 2);
+         parts.forEach(([h, a], k) => {
+           const r = Math.abs(a) * R, q = h * TAU * (u + start), nx = x + a * R * Math.sin(q), ny = y - a * R * Math.cos(q);
+           if (k < 5) disc(x, y, r, null, k ? "#1f7a60" : C.dim, k ? 1.5 : 3);
+           line([[x, y], [nx, ny]], k ? C.silk : C.blue, k ? Math.max(4 - k * .5, 1.5) : 6); if (k < 5) disc(x, y, k ? 3 : 6, k ? C.silk : C.blue); x = nx; y = ny;
+         });
+         g.setLineDash([3, 6]); line([[x, y], [340, y]], C.gold, 2); g.setLineDash([]); disc(x, y, 6, C.gold); g.fillStyle = C.gold; g.beginPath(); g.moveTo(352, y); g.lineTo(338, y - 8); g.lineTo(338, y + 8); g.closePath(); g.fill();
+         text("one arrow for each harmonic", cx, 280, C.soft, "center", 500, .9);
+         const x0 = 392, w = 226, base = 226, H = 168, orders = [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25], step = w / orders.length;
+         text(`${fmt(v.Id * wave(u + start), 0)} A`, 618, 30, C.gold, "right", 800, 1.9);
+         orders.forEach((h, k) => {
+           const full = Math.abs(P.harmonicAmp(pulses, h) / a1), px = x0 + k * step, bh = full * H;
+           if (full > 1e-9) { g.fillStyle = "#12604a"; g.fillRect(px, base - bh, step - 6, bh); if (h <= v.N) { g.fillStyle = h === 1 ? C.blue : C.gold; g.fillRect(px, base - bh * keep(h), step - 6, bh * keep(h)); } }
+           else { g.fillStyle = "#12604a"; g.fillRect(px, base - 2, step - 6, 2); }
+           if (F < 17 || k % 2 === 0) text(h, px + (step - 6) / 2, base + 14, full > 1e-9 ? C.silk : C.dim, "center", 600, .8);
+         });
+         text("size of each harmonic", x0 + w / 2 - 3, 280, C.soft, "center", 500, .9);
+       } };
+   } },
+ { id: "line", name: "Power line", q: "How much power can the line carry?", rest: .8,
+   ctl: [["P", "Town demand", 10, 200, 1, 80, "MW"], ["len", "Line length", 20, 240, 5, 100, "km"], ["pf", "Load power factor", .8, 1, .01, .95, ""], ["Qc", "Capacitors at the town", 0, 60, 2, 0, "Mvar"]],
+   goal: ["Send 90 MW over 150 km and keep the town within 5 % of 132 kV.", (r, v) => v.P === 90 && v.len === 150 && r.now && Math.abs(r.now.V / 132 - 1) <= .05],
+   run(v) {
+     const p = { E: 132, r: .1, x: .4, b: 2.8e-6, len: v.len, pf: v.pf, Qc: v.Qc, P: v.P }, { Pmax, now } = P.lineSummary(p), rise = .8, at = (P1, low) => P.line({ ...p, P: Math.min(P1, Pmax * (1 - 1e-9)) }, low);
+     const curve = (low) => Array.from({ length: 201 }, (_, k) => { const q = Pmax * (1 - (1 - k / 200) ** 2); return [q, at(q, low).V]; });
+     // demand grows from nothing. Past the nose there is no answer: the voltage slides down the lower half of the curve
+     const state = (u) => { const want = v.P * Math.min(u / rise, 1); if (want <= Pmax) return { want, P: want, ...at(want), fell: false }; const gone = clamp((want - Pmax) / (v.P - Pmax) * .6 + Math.max(0, u - rise) / (1 - rise) * .4, 0, 1), q = Pmax * (1 - .85 * gone); return { want, P: q, ...at(q, true), fell: true }; };
+     const pct = now ? now.V / 132 * 100 : 0, ok = !!now && Math.abs(pct - 100) <= 5;
+     return { now, Pmax, bad: !now, dur: 9, pace: "demand growing", seek: (x) => clamp(x / v.P, 0, 1) * rise,
+       answer: !now ? `At most ${fmt(Pmax, 0)} MW. Ask for ${v.P} and the voltage collapses.` : `Up to ${fmt(Pmax, 0)} MW. At ${v.P} MW the town gets ${fmt(pct, 0)} % voltage${ok ? "." : pct < 95 ? ", which is too low." : ", which is too high."}`,
+       figs: [["Voltage at the town", now ? fmt(now.V, 1) + " kV" : "collapsed"], ["Most it can carry", fmt(Pmax, 0) + " MW"], ["Lost as heat", now ? fmt(now.loss, 1) + " MW" : "–"], ["Line current", now ? fmt(now.I, 0) + " A" : "–"]],
+       why: "The line's own reactance uses up voltage as current flows. More demand means more current, which means still less voltage. At the nose of the curve the two effects run away. Capacitors at the town feed that reactance from close by and lift the curve.",
+       plot: { series: [{ pts: [...curve(false), ...curve(true).reverse()] }], bad: !now, vline: { x: v.P, label: "demand" }, hlines: [{ y: 132 * .95, label: "5 % low" }], xlabel: "Power reaching the town (MW)", ylabel: "Voltage at the town (kV)", ymin: 0, xmin: 0, xmax: Math.max(Pmax * 1.12, v.P * 1.05) },
+       mark: (u) => { const s = state(u); return [s.P, s.V]; },
+       alt: "A power station feeds a town over a line of pylons. The town's windows dim as the voltage falls.",
+       draw(u) {
+         const s = state(u), lit = clamp((s.V / 132 - .45) / .5, .06, 1), ground = 232, n = Math.round(clamp(v.len / 48, 1, 5)), xa = 138, xb = 452, px = Array.from({ length: n }, (_, k) => xa + (xb - xa) * (k + 1) / (n + 1));
+         g.fillStyle = "#0b4334"; g.fillRect(0, ground, 640, 4);
+         // power station: two cooling towers and a hall
+         [[34, 1], [74, 1]].forEach(([x, k]) => { g.beginPath(); g.moveTo(x - 24, ground); g.quadraticCurveTo(x - 8, ground - 55, x - 16, ground - 96 * k); g.lineTo(x + 16, ground - 96 * k); g.quadraticCurveTo(x + 8, ground - 55, x + 24, ground); g.closePath(); g.fillStyle = "#1a745a"; g.fill(); g.fillStyle = C.soft; g.fillRect(x - 16, ground - 96 * k, 32, 4); });
+         g.fillStyle = C.dim; g.fillRect(94, ground - 40, 36, 40); g.fillStyle = C.gold; for (let k = 0; k < 3; k++) g.fillRect(99 + k * 10, ground - 31, 6, 9);
+         // conductors hang between the pylons and carry the charge
+         const stops = [[112, ground - 44], ...px.map((x) => [x, 112]), [478, ground - 58]], hang = [];
+         stops.slice(1).forEach(([x2, y2], k) => { const [x1, y1] = stops[k]; for (let j = k ? 1 : 0; j <= 12; j++) { const f = j / 12; hang.push([x1 + f * (x2 - x1), y1 + f * (y2 - y1) + 4 * 13 * f * (1 - f)]); } });
+         line(hang.map(([x, y], k) => [x, y - 14 * Math.min(1, k / 12, (hang.length - 1 - k) / 12)]), C.dim, 2.5); line(hang, C.soft, 3);
+         const travel = v.P * u * u / rise * 9;
+         open(hang, travel, s.fell ? C.red : C.gold);
+         px.forEach((x) => { line([[x - 15, ground], [x - 4, 92], [x, 78], [x + 4, 92], [x + 15, ground]], C.silk, 2.5); line([[x - 11, 200], [x + 7, 150], [x - 6, 115]], C.silk, 1.5); line([[x + 11, 200], [x - 7, 150], [x + 6, 115]], C.silk, 1.5); line([[x - 17, 98], [x + 17, 98]], C.silk, 3); line([[x - 21, 112], [x + 21, 112]], C.silk, 3); });
+         // the town: windows as bright as the voltage allows
+         [[482, 58, 3, 4], [520, 104, 3, 7], [560, 78, 4, 5], [606, 48, 2, 3]].forEach(([x, h, cols, rows], b) => { const w = cols * 10 + 4; g.fillStyle = "#1a745a"; g.fillRect(x, ground - h, w, h); for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) { g.globalAlpha = (i * 7 + j * 5 + b * 3) % 11 === 0 ? .15 : lit; g.fillStyle = s.fell ? C.red : C.gold; g.fillRect(x + 4 + i * 10, ground - h + 7 + j * 13, 6, 8); g.globalAlpha = 1; } });
+         if (v.Qc) { const cx = 466, y = ground - 16; line([[cx, ground - 50], [cx, y - 5]], C.blue, 3); line([[cx - 10, y - 5], [cx + 10, y - 5]], C.blue, 4); line([[cx - 10, y + 3], [cx + 10, y + 3]], C.blue, 4); line([[cx, y + 3], [cx, ground]], C.blue, 3); }
+         text("132 kV", 14, 24, C.silk, "left", 800, 1.5); text("sent", 14, 48, C.soft, "left", 500, .95);
+         text(`${fmt(s.V, 0)} kV`, 626, 26, s.fell || s.V < 125.4 ? C.red : C.gold, "right", 800, 2); text(s.fell ? "voltage collapse" : `arrives, ${fmt(s.V / 1.32, 0)} %`, 626, 56, C.soft, "right", 500, .95);
+         text(`${v.len} km`, (xa + xb) / 2, 262, C.soft, "center", 600); text(s.fell ? `asks for ${fmt(s.want, 0)} MW` : `${fmt(s.P, 0)} MW`, 556, 262, C.silk, "center", 700); if (v.Qc) text(`${v.Qc} Mvar`, 466, 284, C.blue, "center", 600, .9);
+       } };
+   } },
+ { id: "solar", name: "Solar and battery", q: "Will the lights stay on through the power cut?", rest: .52,
+   ctl: [["kwp", "Solar panels", 0, 10, .5, 4, "kWp"], ["kwh", "Battery size", 0, 20, .5, 5, "kWh"], ["use", "House uses in a day", 5, 40, 1, 15, "kWh"], ["start", "Power cut starts", 6, 22, 1, 18, "h"], ["len", "Power cut lasts", 0, 8, .5, 4, "h"]],
+   chk: ["keep", "Keep the battery for power cuts", false], out: { start: (x) => String(x).padStart(2, "0") + ":00" },
+   goal: ["Ride out a 4 hour cut at 18:00 in a 15 kWh house. Use the smallest battery that works.", (r, v) => v.use === 15 && v.start === 18 && v.len === 4 && !r.s.darkMin && v.kwh > 0 && r.dark(v.kwh - .5) > 0],
+   run(v) {
+     const p = { kwp: v.kwp, kwh: v.kwh, use: v.use, start: v.start, len: v.len, keep: v.keep }, s = P.solarDay(p), day = s.day, at = (u) => day[Math.min(Math.floor(u * 1440), 1439)], first = day.find((d) => d.dark);
+     const clock = (h) => { const m = Math.round(h * 60) % 1440; return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
+     const pts = day.filter((_, k) => k % 5 === 0).map((d) => [d.hour, d.soc * 100]);
+     return { s, bad: s.darkMin > 0, dark: (kwh) => P.solarDay({ ...p, kwh }).darkMin, dur: 14, pace: "a day in 14 s",
+       answer: !v.len ? "There is no cut to ride out." : s.darkMin ? `No. The lights go out at ${clock(first.hour)}, for ${s.darkMin >= 60 ? fmt(s.darkMin / 60, 1) + " hours" : s.darkMin + " minutes"}.` : "Yes. Nobody notices the cut.",
+       figs: [["Time in the dark", s.darkMin >= 60 ? fmt(s.darkMin / 60, 1) + " h" : s.darkMin + " min"], ["Bought from the grid", fmt(s.grid, 1) + " kWh"], ["Made by the panels", fmt(s.solar, 1) + " kWh"], ["Solar with no use for it", fmt(s.spill, 1) + " kWh"]],
+       why: "The panels peak at noon and the house peaks at supper, so the battery has to carry energy from one to the other. If it feeds the house every evening you buy less power, but it is half empty when a cut comes. Keeping it full does the opposite.",
+       plot: { series: [{ pts }], bad: s.darkMin > 0, band: v.len ? [v.start, v.start + v.len, "power cut"] : null, hlines: v.kwh ? [{ y: 10, label: "battery stops here" }] : [], xlabel: "Time of day", ylabel: "Battery charge (%)", ymin: 0, ymax: 105, xmin: 6, xmax: 30, xticks: [6, 9, 12, 15, 18, 21, 24, 27, 30], xname: (h) => String(h % 24).padStart(2, "0") + ":00" },
+       mark: (u) => { const d = at(u); return [6 + u * 24, d.soc * 100]; },
+       alt: "A house with solar panels, a battery and a grid connection. Dots show where the power flows as the sun crosses the sky.",
+       draw(u) {
+         const d = at(u), ground = 226, sun = (d.hour - 6) / 12, wire = (path, kw, colour) => { line(path, "#12604a", 5); if (Math.abs(kw) > .01) open(path, Math.sign(kw) * u * 2600, colour, 22, 3 + Math.min(Math.abs(kw), 5) * .5); };
+         const kw = (x) => fmt(Math.abs(x), 1) + " kW";
+         if (sun < 1) { const a = Math.PI * (1 - sun), sx = 330 + 240 * Math.cos(a), sy = 214 - 178 * Math.sin(a); for (let k = 0; k < 10; k++) rot(sx, sy, k * TAU / 10 + u * 6, () => line([[0, -23], [0, -30]], C.gold, 3)); disc(sx, sy, 17, C.gold); }
+         else { const a = Math.PI * (1 - (sun - 1)), sx = 330 + 240 * Math.cos(a), sy = 214 - 178 * Math.sin(a); disc(sx, sy, 14, C.soft); disc(sx + 7, sy - 4, 12, C.deep); [[190, 60], [262, 28], [420, 44], [500, 24], [590, 70], [230, 100]].forEach(([x, y]) => disc(x, y, 1.8, C.soft)); }
+         g.fillStyle = "#0b4334"; g.fillRect(0, ground, 640, 4);
+         wire([[100, 196], [262, 196]], d.grid, C.blue); wire([[498, 196], [398, 196]], d.bat, C.gold);
+         // pylon, house, battery
+         const live = !d.cut; line([[52, ground], [66, 112], [72, 98], [78, 112], [92, ground]], live ? C.silk : C.red, 3); line([[56, 194], [83, 152], [68, 118]], live ? C.silk : C.red, 1.5); line([[88, 194], [61, 152], [76, 118]], live ? C.silk : C.red, 1.5); line([[46, 118], [98, 118]], live ? C.silk : C.red, 3); line([[52, 134], [92, 134]], live ? C.silk : C.red, 3);
+         g.fillStyle = "#1a745a"; g.fillRect(264, 146, 132, ground - 146); g.beginPath(); g.moveTo(248, 148); g.lineTo(330, 90); g.lineTo(412, 148); g.closePath(); g.fillStyle = C.dim; g.fill();
+         const on = d.dark ? "#0b3a2e" : C.gold; [[282, 164], [352, 164]].forEach(([x, y]) => { g.fillStyle = on; g.fillRect(x, y, 28, 26); line([[x + 14, y], [x + 14, y + 26]], "#1a745a", 2.5); line([[x, y + 13], [x + 28, y + 13]], "#1a745a", 2.5); }); g.fillStyle = C.deep; g.fillRect(319, 178, 22, ground - 178); disc(336, 204, 1.8, C.silk);
+         if (v.kwp) { const n = Math.ceil(v.kwp / 2), glow = d.pv / Math.max(v.kwp * .65, .01); rot(338, 91, Math.atan2(58, 82), () => { for (let k = 0; k < n; k++) { g.fillStyle = "#1d5c8f"; g.fillRect(4 + k * 18, -9, 16, 7); g.globalAlpha = glow; g.fillStyle = C.blue; g.fillRect(4 + k * 18, -9, 16, 7); g.globalAlpha = 1; } }); }
+         if (v.kwh) { const h = 44 + v.kwh * 3.4, y = ground - h; g.fillStyle = C.silk; g.fillRect(514, y - 7, 18, 7); g.fillRect(498, y, 50, h); g.fillStyle = C.deep; g.fillRect(502, y + 4, 42, h - 8); g.fillStyle = d.soc < .101 ? C.red : C.gold; const f = (h - 14) * d.soc; g.fillRect(505, ground - 7 - f, 36, f); text(`${fmt(d.soc * 100, 0)} %`, 560, ground - h / 2, C.silk, "left", 800, 1.15); }
+         text(clock(d.hour), 16, 30, C.silk, "left", 800, 2); text(d.dark ? "lights out" : d.cut ? "power cut" : "grid on", 16, 58, d.cut ? C.red : C.soft, "left", 600);
+         text(d.cut ? "grid off" : `grid ${kw(d.grid)}`, 72, 254, d.cut ? C.red : C.soft, "center", 600); text(`house ${kw(d.dark ? 0 : d.load)}`, 330, 254, C.silk, "center", 700); text(`sun ${kw(d.pv)}`, 330, 280, C.gold, "center", 600);
+         text(!v.kwh ? "no battery" : d.bat > .01 ? `giving ${kw(d.bat)}` : d.bat < -.01 ? `taking ${kw(d.bat)}` : "resting", 523, 254, C.soft, "center", 600);
+       } };
    } }
 ];
+// equations, limits and proof for each experiment, in the order the tabs show them
+const THEORY = {
+ rlc: { eqs: [["Loop", "V = R i + L \\frac{d i}{d t} + v_C"], ["Damping ratio", "ζ = \\frac{R}{2} \\sqrt{\\frac{C}{L}}"], ["Natural frequency", "f_0 = \\frac{1}{2 π \\sqrt{L C}}"]],
+   limits: ["The parts are ideal: a real coil has resistance and stray capacitance of its own.", "The supply steps in no time and never sags.", "R1 stands for every resistance in the loop."],
+   proof: "At a damping ratio of 0.5 control textbooks give 16.3 % overshoot. This model gives 16.3 %. It also agrees with a separate step-by-step solution to a tenth of a millivolt." },
+ converter: { eqs: [["Buck", "V_o = D V_i"], ["Boost", "V_o = \\frac{V_i}{1 - D}"], ["Buck-boost", "V_o = -\\frac{D}{1 - D} V_i"], ["Current never stops while", "\\frac{2 L f}{R} > K_{\\text{crit}}"]],
+   limits: ["Switch, diode and coil lose nothing. A real boost circuit cannot reach the highest ratios shown here.", "It shows the settled state, not the start.", "The output capacitor is taken as large, so the output is nearly flat."],
+   proof: "A separate simulation opens and closes the switch and follows the circuit 20 ns at a time until it settles. All five cases, heavy and light load, land within half a percent of the formulas." },
+ harmonics: { eqs: [["Orders present", "h = k p ± 1"], ["Size of each", "\\frac{I_h}{I_1} = \\frac{1}{h}"], ["Distortion", "\\text{THD} = \\frac{\\sqrt{I_3^2 + I_5^2 + I_7^2 + …}}{I_1}"]],
+   limits: ["The DC side is perfectly smooth. A small drive with a capacitor and no choke is far worse.", "The current switches at once. Real grid reactance rounds the corners and shrinks the high orders.", "A filter here only removes current. A real one can also resonate with the grid.", "The slider for harmonics changes the drawing and the curve. The THD figure always counts every order."],
+   proof: "A square wave is published at 48.3 % THD. This model gives 48.34 %, and adding 100,000 harmonics one by one gives the same." },
+ motor: { eqs: [["Torque", "T = \\frac{3 I_2^2 R_2}{s ω_s}"], ["Slip", "s = \\frac{n_s - n}{n_s}"], ["Field speed", "n_s = \\frac{120 f}{p}"]],
+   limits: ["It is the steady-state circuit at each speed. The first few cycles of a real start carry higher peaks.", "Iron does not saturate, so real starting current is somewhat higher.", "The deep-bar slider raises rotor resistance in a straight line with slip, which is a simplification.", "No friction, and no heating of the windings over time."],
+   proof: "The University of Utah's ECE 3600 worked example gives 59.91 A and 332 N·m at 4 % slip, and 1,605 N·m at most. This model gives the same three numbers." },
+ line: { eqs: [["Voltage drop", "ΔV ≈ \\frac{R P + X Q}{V}"], ["Most power, no losses", "P_{\\text{max}} = \\frac{E^2 \\cos φ}{2 X (1 + \\sin φ)}"], ["Capacitors", "Q_C = \\frac{V^2}{X_C}"]],
+   limits: ["Typical 132 kV values: 0.1 Ω and 0.4 Ω per km, 2.8 µS per km. A real line has its own.", "The sending end holds 132 kV whatever happens. A real station runs out of reactive power.", "The town always takes its full power. Real lamps and heaters take less when the voltage falls.", "The line's heat limit is not included. Short lines reach it long before the voltage collapses.", "Steady state only, and all three phases are equal."],
+   proof: "Without losses and at unity power factor the most a line can carry is half its short-circuit power. This model gives exactly that, and matches a separate load-flow iteration to a hundredth of a volt." },
+ swing: { eqs: [["Swing equation", "\\frac{2 H}{ω_s} \\frac{d^2 δ}{d t^2} = P_m - P_e"], ["Power sent", "P_e = \\frac{E V}{X} \\sin δ"], ["Dead short, time limit", "t_c = \\sqrt{\\frac{4 H (δ_c - δ_0)}{ω_s P_m}}"]],
+   limits: ["One machine against a grid that never moves.", "The turbine pushes equally hard all the time, and nothing damps the swing.", "The voltage behind the machine stays constant, which holds for about the first second."],
+   proof: "The worked example in the Indian NPTEL course, chapter 9 (50 Hz, H = 4 s), finds a limit of 0.253 s. This model gives 0.2529 s." },
+ frequency: { eqs: [["Balance", "2 H \\frac{d Δf}{d t} = ΔP_m - ΔP - D Δf"], ["Governor and turbine", "ΔP_m = -\\frac{Δf}{R} * \\frac{1 + 0.3 T s}{1 + T s}"], ["Settles at", "Δf = \\frac{-ΔP}{D + 1 / R}"]],
+   limits: ["The whole grid is one machine with reheat steam turbines. 30 % of their answer is immediate.", "No load shedding and no batteries. A real grid starts to switch off customers when the sag is deep.", "The control centre's slower action, which brings back 50 Hz, is left out.", "Governors have no upper limit here."],
+   proof: "The lowest point agrees with a separate step-by-step solution to 0.00001 Hz, and the settled value with the closed formula." },
+ solar: { eqs: [["Battery", "\\frac{d E}{d t} = η P_{\\text{in}} - \\frac{P_{\\text{out}}}{η}"], ["Panels on a clear day", "P = 0.65 P_{\\text{peak}} \\sin \\frac{π (t - 6)}{12}"], ["How long it lasts", "t = \\frac{0.9 * 0.95 E}{P_{\\text{house}}}"]],
+   limits: ["Every day is clear. The panels make 5 kWh a day from each kWp, about the yearly average at the best South African sites. Cloud and winter give less.", "The house pattern is a typical shape with peaks at breakfast and supper, not a measurement.", "90 % of the battery is usable and 95 % survives each way.", "The inverter has no power limit. A real one may trip when a kettle and an oven run together."],
+   proof: "By hand, a 5 kWh battery runs a steady 1 kW for 4 h 16 min. The model gives 4 h 16 min, and the day's energy adds up to the last watt-hour." }
+};
+MODS.sort((a, b) => Object.keys(THEORY).indexOf(a.id) - Object.keys(THEORY).indexOf(b.id)).forEach((m) => Object.assign(m, THEORY[m.id]));
 
 // ---------- plot
 let scale = null;
@@ -197,8 +338,9 @@ function plot(o, pinned) {
   let h = "";
   if (o.band) h += `<rect x="${X(o.band[0])}" y="${m.t}" width="${X(o.band[1]) - X(o.band[0])}" height="${H - m.t - m.b}" fill="${C.red}" opacity=".22"/><text x="${X(o.band[0]) + 8}" y="${m.t + 18}" style="fill:${C.red};font-weight:650">${o.band[2]}</text>`;
   for (const t of ticks(y0, y1, Math.max(3, Math.floor(H / 55)))) h += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(t)}" y2="${Y(t)}" stroke="#145a47"/><text x="${m.l - 9}" y="${Y(t) + 4}" text-anchor="end">${t.toLocaleString("en-GB")}</text>`;
-  for (const t of ticks(x0, x1, Math.max(3, Math.floor(W / 90)))) h += `<text x="${X(t)}" y="${H - m.b + 18}" text-anchor="middle">${t.toLocaleString("en-GB")}</text>`;
+  for (const t of o.xticks || ticks(x0, x1, Math.max(3, Math.floor(W / 90)))) h += `<text x="${X(t)}" y="${H - m.b + 18}" text-anchor="middle">${o.xname ? o.xname(t) : t.toLocaleString("en-GB")}</text>`;
   for (const l of o.hlines || []) h += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(l.y)}" y2="${Y(l.y)}" stroke="${C.soft}" stroke-dasharray="3 6"/><text x="${W - m.r}" y="${Y(l.y) - 7}" text-anchor="end">${l.label}</text>`;
+  if (o.vline) h += `<line x1="${X(o.vline.x)}" x2="${X(o.vline.x)}" y1="${m.t}" y2="${H - m.b}" stroke="${C.blue}" stroke-width="2.5"/><text x="${X(o.vline.x) - 7}" y="${H - m.b - 9}" text-anchor="end" style="fill:${C.blue};font-weight:700">${o.vline.label}</text>`;
   for (const s of all) {
     const colour = s.pinned ? C.soft : s.colour || (o.bad ? C.red : C.gold);
     h += `<path d="${s.pts.map((p, i) => `${i ? "L" : "M"}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("")}" fill="none" stroke="${colour}" stroke-width="${s.pinned ? 2 : s.w || 3.5}" ${s.pinned ? 'stroke-dasharray="7 6"' : ""} stroke-linejoin="round"/>`;
@@ -207,7 +349,28 @@ function plot(o, pinned) {
   h += `<text x="${(m.l + W - m.r) / 2}" y="${H - 8}" text-anchor="middle">${o.xlabel}</text><text transform="translate(15 ${(m.t + H - m.b) / 2}) rotate(-90)" text-anchor="middle">${o.ylabel}</text>`;
   h += `<line id="ph" y1="${m.t}" y2="${H - m.b}" stroke="#fff" stroke-width="1.5" opacity=".55"/><circle id="pd" r="7.5" fill="#fff" stroke="${C.deep}" stroke-width="3"/>`;
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.innerHTML = h; svg.setAttribute("aria-label", `${o.ylabel} against ${o.xlabel}`);
-  scale = { X, Y, frac: (px) => clamp((px - m.l) / (W - m.l - m.r), 0, 1), head: $("ph"), dot: $("pd") };
+  scale = { X, Y, at: (px) => { const f = clamp((px - m.l) / (W - m.l - m.r), 0, 1); return [f, x0 + f * (x1 - x0)]; }, head: $("ph"), dot: $("pd") };
+}
+
+// ---------- equations: a small part of TeX, turned into MathML, which browsers draw themselves
+function tex(s) {
+  let i = 0;
+  const skip = () => { while (s[i] === " ") i++; };
+  const atom = () => {
+    skip();
+    if (s[i] === "{") { i++; const r = row("}"); i++; return r; }
+    if (s[i] === "\\") {
+      const name = /^[a-z]+/i.exec(s.slice(++i))[0]; i += name.length;
+      if (name === "frac") { const a = atom(); return `<mfrac>${a}${atom()}</mfrac>`; }
+      if (name === "sqrt") return `<msqrt>${atom()}</msqrt>`;
+      if (name === "text") { const j = s.indexOf("}", i), r = `<mtext>${s.slice(i + 1, j)}</mtext>`; i = j + 1; return r; }
+      return `<mi>${name}</mi>`;  // sin, cos and so on
+    }
+    const n = /^[\d.]+/.exec(s.slice(i)); if (n) { i += n[0].length; return `<mn>${n[0]}</mn>`; }
+    const c = s[i++]; return /\p{L}/u.test(c) ? `<mi>${c}</mi>` : `<mo>${{ "-": "−", "<": "&lt;", ">": "&gt;", "*": "·" }[c] || c}</mo>`;
+  };
+  const row = (end) => { let out = ""; for (skip(); i < s.length && s[i] !== end; skip()) { let a = atom(), lo, hi; while (s[i] === "_" || s[i] === "^") s[i++] === "_" ? lo = atom() : hi = atom(); out += lo && hi ? `<msubsup>${a}${lo}${hi}</msubsup>` : lo ? `<msub>${a}${lo}</msub>` : hi ? `<msup>${a}${hi}</msup>` : a; } return `<mrow>${out}</mrow>`; };
+  return row();
 }
 
 // ---------- page state
@@ -218,10 +381,7 @@ function defaults(m) { const v = Object.fromEntries(m.ctl.map((c) => [c[0], c[5]
 function frame() {  // draw the device and the playhead at moment u
   const moment = Math.round(1000 * u), percent = Math.round(moment / 10) + "%";
   $("moment").value = moment;
-  if ($("percent").textContent !== percent) {
-    $("percent").textContent = percent;
-    $("moment").setAttribute("aria-valuetext", percent);
-  }
+  if ($("moment").getAttribute("aria-valuetext") !== percent) $("moment").setAttribute("aria-valuetext", percent);
   $("moment").style.setProperty("--p", percent);
   const cv = $("stage"), W = cv.clientWidth, H = cv.clientHeight, dpr = Math.min(devicePixelRatio || 1, 2);
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
@@ -233,13 +393,14 @@ function frame() {  // draw the device and the playhead at moment u
 }
 function update() {  // a control moved
   const v = vals[mod.id]; res = mod.run(v);
-  for (const c of mod.ctl) { const e = $("c-" + c[0]); e.style.setProperty("--p", `${(v[c[0]] - c[2]) / (c[3] - c[2]) * 100}%`); $("o-" + c[0]).textContent = `${v[c[0]].toLocaleString("en-GB")} ${c[6]}`.trim(); e.closest(".row").hidden = !!mod.off && mod.off(v).includes(c[0]); }
+  for (const c of mod.ctl) { const e = $("c-" + c[0]); e.style.setProperty("--p", `${(v[c[0]] - c[2]) / (c[3] - c[2]) * 100}%`); const said = mod.out?.[c[0]]?.(v[c[0]]) ?? `${v[c[0]].toLocaleString("en-GB")} ${c[6]}`.trim(); $("o-" + c[0]).textContent = said; e.setAttribute("aria-valuetext", said); e.closest(".row").hidden = !!mod.off && mod.off(v).includes(c[0]); }
   $("answer").textContent = res.answer; $("answer").classList.toggle("bad", !!res.bad); $("why").textContent = res.why; $("pace").textContent = res.pace; $("stage").setAttribute("aria-label", res.alt);
   $("figs").innerHTML = res.figs.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join("");
   const done = mod.goal[1](res, v); $("try").classList.toggle("done", done); $("try").firstChild.textContent = done ? "Done. " : "Try this";
   plot(res.plot, pins[mod.id]); frame();
 }
-const later = () => { queued ||= requestAnimationFrame(() => { queued = 0; update(); }); };
+const label = () => { const on = !!pins[mod.id]; $("pin").setAttribute("aria-pressed", on); $("pin").textContent = on ? "Unpin curve" : "Pin curve"; };
+const later = () => { queued ||= requestAnimationFrame(() => { queued = 0; update(); link(); }); };
 let animation = 0, hold = 0;
 function setPlay(on) {
   playing = on;
@@ -250,26 +411,49 @@ function setPlay(on) {
 }
 $("moment").oninput = e => { setPlay(false); u = +e.target.value / 1000; frame(); };
 
+// the address holds the experiment and every setting that was changed, so a link reopens the same bench
+function link() {
+  const v = vals[mod.id], d = defaults(mod), q = Object.keys(v).filter((k) => v[k] !== d[k]).map((k) => k + "=" + (v[k] === true ? 1 : v[k] === false ? 0 : v[k])).join("&");
+  history.replaceState(null, "", "#" + mod.id + (q ? "?" + q : ""));
+}
+function read(m, query) {  // only known names, and only values the controls allow
+  const v = vals[m.id];
+  for (const [k, x] of new URLSearchParams(query)) {
+    const c = m.ctl.find((c) => c[0] === k);
+    if (c && x !== "" && isFinite(x)) v[k] = +(c[2] + Math.round((clamp(+x, c[2], c[3]) - c[2]) / c[4]) * c[4]).toFixed(6);
+    else if (m.chk?.[0] === k) v[k] = x === "1";
+    else if (m.sel?.[0] === k && m.sel[2].some((o) => o[0] === x)) v[k] = x;
+  }
+}
 function show() {
   hold = 0;
-  mod = MODS.find((m) => "#" + m.id === location.hash) || MODS[0]; u = playing ? 0 : 1;
+  const [id, query] = location.hash.slice(1).split("?");
+  mod = MODS.find((m) => m.id === id) || MODS[0]; u = playing ? 0 : mod.rest ?? 1;
+  if (query) read(mod, query);
   const v = vals[mod.id];
   $("tabs").innerHTML = MODS.map((m) => `<a href="#${m.id}" ${m === mod ? 'aria-current="page"' : ""}>${m.name}</a>`).join("");
   $("question").textContent = mod.q; document.title = `${mod.name} | EE Sim Lab`;
   $("ctl").innerHTML = (mod.sel ? `<fieldset class="pick"><legend>${mod.sel[1]}</legend>${mod.sel[2].map(([k, t]) => `<label><input type="radio" name="${mod.sel[0]}" value="${k}" ${k === v[mod.sel[0]] ? "checked" : ""}><span>${t}</span></label>`).join("")}</fieldset>` : "")
     + (mod.chk ? `<label class="chk"><input type="checkbox" name="${mod.chk[0]}" ${v[mod.chk[0]] ? "checked" : ""}>${mod.chk[1]}</label>` : "")
     + mod.ctl.map(([k, t, a, b, s]) => `<div class="row"><label for="c-${k}">${t}</label><output id="o-${k}" for="c-${k}"></output><input type="range" id="c-${k}" name="${k}" min="${a}" max="${b}" step="${s}" value="${v[k]}"></div>`).join("")
-    + `<p class="try" id="try"><b>Try this</b>${mod.goal[0]}</p><button type="button" id="reset">Reset</button>`;
-  $("reset").onclick = () => { vals[mod.id] = defaults(mod); show(); };
-  $("pin").setAttribute("aria-pressed", !!pins[mod.id]); $("pin").textContent = pins[mod.id] ? "Unpin curve" : "Pin curve";
+    + `<p class="try" id="try"><b>Try this</b>${mod.goal[0]}</p>`;
+  $("eqs").innerHTML = mod.eqs.map(([name, e]) => `<div><dt>${name}</dt><dd><math display="block">${tex(e)}</math></dd></div>`).join("");
+  $("limits").innerHTML = mod.limits.map((t) => `<li>${t}</li>`).join(""); $("proof").textContent = mod.proof;
+  const next = MODS[(MODS.indexOf(mod) + 1) % MODS.length]; $("next").href = "#" + next.id; $("next").textContent = "Next: " + next.name;
+  label();
   const cur = $("tabs").querySelector("[aria-current]"); $("tabs").scrollLeft = cur.offsetLeft - $("tabs").offsetLeft - 60;
   update();
 }
 $("ctl").addEventListener("input", (e) => { const t = e.target; vals[mod.id][t.name] = t.type === "range" ? +t.value : t.type === "checkbox" ? t.checked : t.value; later(); });
+$("reset").onclick = () => { vals[mod.id] = defaults(mod); link(); show(); };
+$("save").onclick = () => {  // the curve and its settings, for a spreadsheet or a lab report
+  const v = vals[mod.id], cell = (x) => /[",]/.test(x) ? `"${x}"` : x, rows = [["EE Sim Lab", mod.name], ...mod.ctl.filter((c) => !mod.off?.(v).includes(c[0])).map((c) => [`${c[1]}${c[6] ? ` (${c[6]})` : ""}`, v[c[0]]]), ...(mod.sel ? [[mod.sel[1], v[mod.sel[0]]]] : []), ...(mod.chk ? [[mod.chk[1], v[mod.chk[0]] ? "yes" : "no"]] : []), ...res.figs, [], [res.plot.xlabel, res.plot.ylabel], ...res.plot.series[0].pts];
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.map((r) => r.map((x) => cell(String(x))).join(",")).join("\n")], { type: "text/csv" })); a.download = `ee-sim-lab-${mod.id}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e3);
+};
 $("play").onclick = () => { if (!playing && u >= 1) u = 0; setPlay(!playing); };
-$("pin").onclick = () => { pins[mod.id] = pins[mod.id] ? null : { pts: res.plot.series[0].pts }; $("pin").setAttribute("aria-pressed", !!pins[mod.id]); $("pin").textContent = pins[mod.id] ? "Unpin curve" : "Pin curve"; update(); };
+$("pin").onclick = () => { pins[mod.id] = pins[mod.id] ? null : { pts: res.plot.series[0].pts }; label(); update(); };
 // drag along the plot to move through time
-const scrub = (e) => { if (e.type === "pointerdown") { $("plot").setPointerCapture(e.pointerId); setPlay(false); } else if (!e.buttons) return; const want = scale.frac(e.clientX - $("plot").getBoundingClientRect().left); if (mod.id === "motor") { const end = res.mark(1)[0] / 1500; u = end ? clamp(want / end, 0, 1) * .78 : 0; } else u = want; frame(); };
+const scrub = (e) => { if (e.type === "pointerdown") { $("plot").setPointerCapture(e.pointerId); setPlay(false); } else if (!e.buttons) return; const [f, x] = scale.at(e.clientX - $("plot").getBoundingClientRect().left); u = res.seek ? res.seek(x) : f; frame(); };
 $("plot").addEventListener("pointerdown", scrub); $("plot").addEventListener("pointermove", scrub);
 addEventListener("hashchange", show);
 new ResizeObserver(() => { if (res) later(); }).observe($("plot"));
@@ -282,5 +466,5 @@ function tick(now) {
   animation = requestAnimationFrame(tick);
 }
 setPlay(playing); show();
-window.Lab = { MODS, defaults };
+window.Lab = { MODS, defaults, tex };
 })();

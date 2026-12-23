@@ -17,6 +17,13 @@ is("Boost at light load, V", P.converter({ topo: "boost", vin: 20, D: .6, L: 100
 is("Buck at light load, V", P.converter({ topo: "buck", vin: 24, D: .4, L: 200e-6, C: 1e-3, R: 20, fsw: 10e3 }).vout, 13.9, .05, H);
 { const c = P.converter({ topo: "buck-boost", vin: 24, D: .4, L: 20e-6, C: 80e-6, R: 5, fsw: 100e3 }); is("Buck-boost output, V", c.vout, 16, 1e-9, H); is("Buck-boost highest inductor current, A", c.imax, 7.73, .005, H); }
 
+// the switched circuit itself, 20 ns at a time, until it settles
+for (const [name, topo, R] of [["Boost", "boost", 10], ["Boost at light load", "boost", 200], ["Buck", "buck", 10], ["Buck at light load", "buck", 200], ["Buck-boost", "buck-boost", 10]]) {
+  const p = { topo, vin: 12, D: .5, L: 100e-6, C: 100e-6, R, fsw: 50e3 }, h = 2e-8, n = Math.round(1 / p.fsw / h); let i = 0, v = P.converter(p).vout * .97, sum = 0; const cycles = Math.round(12 * R * p.C * p.fsw);
+  for (let c = 0; c < cycles; c++) for (let k = 0; k < n; k++) { const on = k < p.D * n, conduct = on || i > 0, vl = on ? (topo === "buck" ? p.vin - v : p.vin) : !conduct ? 0 : topo === "boost" ? p.vin - v : -v; const io = topo === "buck" ? i : on ? 0 : i; i = Math.max(0, i + h * vl / p.L); v += h * (io - v / R) / p.C; if (c >= cycles - 5) sum += v / (5 * n); }
+  is(name + ", output, V", P.converter(p).vout, +sum.toFixed(3), P.converter(p).vout * .005, "separate switched simulation");
+}
+
 // 3 grid frequency
 { const p = { H: 4, D: 1, R: .05, F: .3, Tg: 8, dP: .1, f0: 50 }; is("Settled frequency change, Hz", P.frequencySummary(p).settled, -.1 / 21 * 50, 1e-9, "closed form");
   let w = 0, x = 0, h = 1e-4, low = 0; for (let k = 0; k < 3e5; k++) { const pm = (w, x) => -p.F * w / p.R + x, dw = (w, x) => (pm(w, x) - p.dP - p.D * w) / (2 * p.H), dx = (w, x) => (-(1 - p.F) * w / p.R - x) / p.Tg; const wm = w + h / 2 * dw(w, x), xm = x + h / 2 * dx(w, x); w += h * dw(wm, xm); x += h * dx(wm, xm); low = Math.min(low, w); }
