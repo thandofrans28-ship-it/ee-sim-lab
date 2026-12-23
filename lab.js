@@ -216,6 +216,13 @@ const vals = Object.fromEntries(MODS.map((m) => [m.id, defaults(m)]));
 function defaults(m) { const v = Object.fromEntries(m.ctl.map((c) => [c[0], c[5]])); if (m.sel) v[m.sel[0]] = m.sel[3]; if (m.chk) v[m.chk[0]] = m.chk[2]; return v; }
 
 function frame() {  // draw the device and the playhead at moment u
+  const moment = Math.round(1000 * u), percent = Math.round(moment / 10) + "%";
+  $("moment").value = moment;
+  if ($("percent").textContent !== percent) {
+    $("percent").textContent = percent;
+    $("moment").setAttribute("aria-valuetext", percent);
+  }
+  $("moment").style.setProperty("--p", percent);
   const cv = $("stage"), W = cv.clientWidth, H = cv.clientHeight, dpr = Math.min(devicePixelRatio || 1, 2);
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   const k = Math.min(W / 640, H / 300); F = clamp(12.5 / k, 15, 19);
@@ -233,9 +240,18 @@ function update() {  // a control moved
   plot(res.plot, pins[mod.id]); frame();
 }
 const later = () => { queued ||= requestAnimationFrame(() => { queued = 0; update(); }); };
-function setPlay(on) { playing = on; $("play").textContent = on ? "Pause" : "Play"; }
+let animation = 0, hold = 0;
+function setPlay(on) {
+  playing = on;
+  hold = 0;
+  $("play").textContent = on ? "Pause" : "Play";
+  if (!on) { if (animation) cancelAnimationFrame(animation); animation = 0; }
+  else if (!animation) { lastT = performance.now(); animation = requestAnimationFrame(tick); }
+}
+$("moment").oninput = e => { setPlay(false); u = +e.target.value / 1000; frame(); };
 
 function show() {
+  hold = 0;
   mod = MODS.find((m) => "#" + m.id === location.hash) || MODS[0]; u = playing ? 0 : 1;
   const v = vals[mod.id];
   $("tabs").innerHTML = MODS.map((m) => `<a href="#${m.id}" ${m === mod ? 'aria-current="page"' : ""}>${m.name}</a>`).join("");
@@ -259,12 +275,12 @@ addEventListener("hashchange", show);
 new ResizeObserver(() => { if (res) later(); }).observe($("plot"));
 document.fonts?.ready.then(() => res && frame());
 
-let hold = 0;
 function tick(now) {
   const dt = Math.min((now - lastT) / 1000, .05); lastT = now;
-  if (playing) { if (u >= 1) { hold += dt; if (hold > 1.2) { hold = 0; u = 0; } } else u = Math.min(1, u + dt / res.dur); frame(); }
-  requestAnimationFrame(tick);  // the browser stops calling this while the tab is hidden
+  if (u >= 1) { hold += dt; if (hold > 1.2) { hold = 0; u = 0; frame(); } }
+  else { u = Math.min(1, u + dt / res.dur); frame(); }
+  animation = requestAnimationFrame(tick);
 }
-setPlay(playing); show(); requestAnimationFrame(tick);
+setPlay(playing); show();
 window.Lab = { MODS, defaults };
 })();

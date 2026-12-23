@@ -75,4 +75,9 @@ footer{padding-block:0 36px;color:var(--soft);font-size:14px}
   #pace{font-size:13px}
 }
 @media(max-width:420px){button{padding:0 14px}}
-@media(max-height:560px) and (max-width:900px){.view{position:static}}
+.timeline{display:flex;align-items:center;gap:14px;background:var(--deep);padding:0 16px;color:var(--soft);font-size:14px}
+#moment{min-width:0;flex:1;margin:0}
+#moment:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+#percent{min-width:5ch;text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:420px){.run{flex-wrap:wrap;gap:6px}#pace{flex:1;min-width:75px}.run button{padding:0 11px}}
+@media(max-height:680px) and (max-width:900px){.view{position:static}}
