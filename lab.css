@@ -22,7 +22,7 @@ h2{font-size:clamp(28px,3.5vw,50px);line-height:1.04;letter-spacing:-.025em;font
 .bench{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:36px;align-items:start}
 #stage{display:block;width:100%;height:340px;background:var(--deep);border-radius:10px 10px 0 0}
 #plot{display:block;width:100%;height:256px;background:var(--deep);border-radius:0 0 10px 10px;touch-action:pan-y;cursor:ew-resize}
-#plot text{fill:var(--soft);font:13px "Libre Franklin",system-ui,sans-serif}
+#plot text{paint-order:stroke;stroke:var(--deep);stroke-width:5px;stroke-linejoin:round;fill:var(--soft);font:13px "Libre Franklin",system-ui,sans-serif}
 .run{display:flex;gap:10px;align-items:center;background:var(--deep);padding:4px 16px 8px}
 #moment{flex:1;margin:0;width:auto}
 #pace{flex:none;color:var(--soft);font-size:14px;min-width:9em;text-align:right}
@@ -46,7 +46,7 @@ input[type=range]:active{cursor:grabbing}
 .pick{display:flex;gap:5px;margin-bottom:10px;border:0;padding:0}
 .pick legend{font-size:15px;color:var(--soft);padding:0 0 6px}
 .pick label{flex:1}
-.pick span,.chk{display:flex;align-items:center;justify-content:center;min-height:44px;padding:4px 8px;border-radius:7px;background:var(--trace);font-weight:650;font-size:14px;text-align:center;line-height:1.15;cursor:pointer}
+.pick span,.chk{display:flex;align-items:center;justify-content:center;min-height:44px;padding:4px 3px;border-radius:7px;background:var(--trace);font-weight:650;font-size:14px;text-align:center;line-height:1.15;cursor:pointer}
 .pick input,.chk input{position:absolute;opacity:0;pointer-events:none}
 .pick input:checked+span,.chk:has(:checked){background:var(--silk);color:var(--ink)}
 .pick input:focus-visible+span,.chk:has(:focus-visible){outline:3px solid #fff;outline-offset:3px}
@@ -101,6 +101,6 @@ footer{padding-block:0 36px;color:var(--soft);font-size:14px}
   #plot{height:165px;border-radius:0}
   #pace{font-size:13px;min-width:0;max-width:7em;line-height:1.2}
 }
-@media(max-width:420px){button{padding:0 14px}.run{padding-inline:12px}}
+@media(max-width:420px){button{padding:0 14px}}
 @media(max-height:680px) and (max-width:900px){.view{position:static}}
 @media(prefers-reduced-motion:no-preference){button,nav a,.on a,.pick span,.chk{transition:background-color .15s,transform .15s}button:active,.on a:active,.pick span:active,.chk:active{transform:scale(.97)}}

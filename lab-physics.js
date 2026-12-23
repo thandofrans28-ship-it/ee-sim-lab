@@ -106,7 +106,7 @@
   }
 
   // ---------- 4. single machine, infinite bus: swing equation (RK4)
-  function swing(p, tClear, tEnd = 3, dt = 2e-4) {
+  function swing(p, tClear, tEnd = 3, dt = 2e-4, giveUp = Infinity) {  // giveUp: stop once the angle passes this
     const ws = 2 * Math.PI * p.f;
     const pmax = (X) => (isFinite(X) ? p.E * p.V / X : 0);
     const P1 = pmax(p.Xpre), P2 = pmax(p.Xfault), P3 = pmax(p.Xpost);
@@ -129,8 +129,8 @@
       t += h;
       if (h < dt) { k--; }
       maxD = Math.max(maxD, d);
+      if (d > giveUp) break;
       if (k % 10 === 0) out.push([t, d]);
-      if (d > Math.PI * 1.5) break;
     }
     const dmax = Math.PI - Math.asin(p.Pm / P3);
     return { trace: out, stable: maxD < dmax, delta0: d0, deltaMaxAllowed: dmax };
@@ -150,7 +150,7 @@
     // Follow the faulted swing once and stop at the critical angle (equal-area criterion).
     // Searching with full simulations instead cost about 90 ms per slider move.
     const hi = 1.5, dt = 2e-4, P2 = isFinite(p.Xfault) ? p.E * p.V / p.Xfault : 0;
-    if (swing(p, hi).stable) return hi;
+    if (swing(p, hi, 3, dt, Math.PI * 1.5).stable) return hi;
     const k = 2 * Math.PI * p.f / (2 * p.H), acc = (d) => k * (p.Pm - P2 * Math.sin(d));
     const dc = criticalAngle(p);
     let d = Math.asin(p.Pm * p.Xpre / (p.E * p.V)), w = 0;
