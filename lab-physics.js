@@ -207,6 +207,7 @@
 
   // ---------- 8. a house with solar panels and a battery, minute by minute from 06:00 to 06:00.
   // Clear day: half a sine from 06:00 to 18:00, peak 0.65 kW per kWp. Battery: 90 % usable, 95 % each way, charges at half its size an hour.
+  // With no battery the inverter is an ordinary grid-tied one: it switches off with the grid, so the panels give nothing in a cut.
   const HOUSE = [.4, .35, .35, .35, .45, .8, 1.4, 1.5, 1.1, .9, .8, .8, .9, .8, .8, .9, 1.2, 1.7, 2.2, 2.1, 1.6, 1.2, .8, .5];
   function solarDay(p) {
     const shape = p.shape || HOUSE, sum = shape.reduce((a, b) => a + b, 0), eta = .95, low = .1 * p.kwh, dt = 1 / 60, day = [];
@@ -215,7 +216,7 @@
     for (let n = 0; n < 3 * 1440; n++) {  // two days to settle, the third is kept
       const m = n % 1440, hour = 6 + m / 60, cut = hour >= p.start && hour < p.start + p.len, keep = n >= 2880;
       if (n === 2880) t.stored = -e;
-      const pv = hour < 18 ? p.kwp * .65 * Math.sin(Math.PI * (hour - 6) / 12) : 0, load = p.use * shape[Math.floor(hour) % 24] / sum;
+      const pv = hour < 18 && !(cut && !p.kwh) ? p.kwp * .65 * Math.sin(Math.PI * (hour - 6) / 12) : 0, load = p.use * shape[Math.floor(hour) % 24] / sum;
       let bat = 0, grid = 0, dark = 0, spill = 0, need = load - pv;  // bat > 0 feeds the house, in kW at the house side
       if (need > 0) {
         if (cut || !p.keep) bat = Math.min(need, Math.max(0, (e - low) * eta / dt));

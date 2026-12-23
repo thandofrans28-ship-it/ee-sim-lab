@@ -34,6 +34,7 @@ button[aria-pressed=true]{background:var(--silk);color:var(--ink)}
 .ctl{display:grid;gap:4px}
 .row{display:grid;grid-template-columns:1fr auto;align-items:baseline}
 .row label{font-size:15px;color:var(--soft)}
+.row small{grid-column:1/-1;font-size:13px;line-height:1.35;color:var(--soft);opacity:.85;padding:1px 0 6px}
 .row output{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
 .row input{grid-column:1/-1}
 /* slider: a trace with a plated hole */
@@ -62,6 +63,7 @@ input[type=range]:active{cursor:grabbing}
 dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:18px 24px;margin:0}
 dt{font-size:14px;color:var(--soft)}
 dd{margin:0;font-size:25px;font-weight:750;line-height:1.2;font-variant-numeric:tabular-nums}
+dd.what{font-size:13.5px;font-weight:400;line-height:1.35;color:var(--soft);margin-top:3px}
 .why{margin:0;max-width:60ch;font-size:17px}
 /* the theory sheet: the same board, one layer down */
 .theory{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1.25fr) minmax(0,.9fr);gap:28px 48px;background:var(--deep);border-radius:10px;padding:32px 36px 36px}
@@ -69,6 +71,7 @@ h3{font-size:22px;line-height:1.2;letter-spacing:-.01em;margin:0 0 16px}
 .theory dl{display:block}
 .theory dl div+div{margin-top:18px}
 .theory dt{font-size:15px}
+.theory dd.sym{font-size:14px;line-height:1.45;color:var(--soft);padding:0;overflow:visible}
 .theory dd{font-size:21px;font-weight:400;line-height:1.4;overflow-x:auto;overflow-y:hidden;padding:4px 0}
 math{display:block;width:max-content;color:var(--gold)}
 math[display=block]{text-align:left;margin:0}
@@ -102,5 +105,18 @@ footer{padding-block:0 36px;color:var(--soft);font-size:14px}
   #pace{font-size:13px;min-width:0;max-width:7em;line-height:1.2}
 }
 @media(max-width:420px){button{padding:0 14px}}
-@media(max-height:680px) and (max-width:900px){.view{position:static}}
+/* a short screen (browser bars showing, or a small phone) keeps a smaller picture in sight rather than losing it */
+@media(max-width:900px) and (max-height:680px){
+  #stage{height:170px}
+  #plot{height:128px}
+  .run{padding-block:0 2px}
+  .view{padding-bottom:6px}
+}
+/* a phone on its side: picture and graph on the left, controls on the right */
+@media(max-width:900px) and (max-height:500px) and (orientation:landscape){
+  .bench{grid-template-columns:minmax(0,1fr) 280px}
+  .view{margin-inline:0;padding-bottom:0;box-shadow:none}
+  #stage{height:calc(50vh - 26px);border-radius:10px 10px 0 0}
+  #plot{height:calc(50vh - 26px);border-radius:0 0 10px 10px}
+}
 @media(prefers-reduced-motion:no-preference){button,nav a,.on a,.pick span,.chk{transition:background-color .15s,transform .15s}button:active,.on a:active,.pick span:active,.chk:active{transform:scale(.97)}}
