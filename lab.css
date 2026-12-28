@@ -50,6 +50,9 @@ input[type=range]:active{cursor:grabbing}
 .pick input,.chk input{position:absolute;opacity:0;pointer-events:none}
 .pick input:checked+span,.chk:has(:checked){background:var(--silk);color:var(--ink)}
 .pick input:focus-visible+span,.chk:has(:focus-visible){outline:3px solid #fff;outline-offset:3px}
+.chk{gap:10px}
+.chk::before{content:"";flex:none;width:20px;height:20px;border-radius:4px;background:var(--deep)}
+.chk:has(:checked)::before{background:var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M4 10.5l4 4 8-9' fill='none' stroke='%23f0c04a' stroke-width='3'/%3E%3C/svg%3E")}
 .try{margin:12px 0 0;padding:14px 16px;background:var(--trace);border-radius:10px;font-size:15px}
 .try b{display:block;font-size:17px;line-height:1.3}
 .try.done{background:var(--gold);color:var(--ink)}
@@ -86,6 +89,8 @@ footer{padding-block:0 36px;color:var(--soft);font-size:14px}
 @media(max-width:900px){
   nav{margin-inline:calc(-1*clamp(16px,3vw,40px));padding-inline:clamp(16px,3vw,40px)}
   nav{mask-image:linear-gradient(90deg,transparent,#000 22px calc(100% - 46px),transparent)}  /* fades where more tabs hide */
+  nav{padding-right:52px}
+  #answer{align-items:flex-start}
   .say{grid-template-columns:minmax(0,1fr);padding:20px 0 14px}
   .bench,.under,.theory{grid-template-columns:minmax(0,1fr)}
   .theory{margin-inline:calc(-1*clamp(16px,3vw,40px));border-radius:0;padding:28px clamp(16px,3vw,40px) 32px}
