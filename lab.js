@@ -138,14 +138,15 @@ const MODS = [
    run(v) {
      const p = { H: v.H, f: 50, Pm: v.Pm, E: 1.17, V: 1, Xpre: .65, Xpost: .8, Xfault: v.bolted ? Infinity : v.Xf }, tc = v.tc / 1e3;
      const r = P.swing(p, tc, 2), cct = P.criticalClearingTime(p), never = cct >= 1.5, ok = never || tc < cct, spare = never ? Infinity : Math.abs(cct - tc) * 1e3;
-     const pts = r.trace.map(([t, d]) => [t, d * 180 / Math.PI]), last = r.trace[r.trace.length - 1];
+     const gone = r.trace.findIndex(([, d]) => d > 200 / 180 * Math.PI), out = gone < 0 ? Infinity : r.trace[gone][0];  // the moment the curve leaves the graph
+     const pts = r.trace.slice(0, gone < 0 ? undefined : gone + 1).map(([t, d]) => [t, d * 180 / Math.PI]), last = r.trace[r.trace.length - 1];
      const at = (t) => { const tr = r.trace; let a = 0, b = tr.length - 1; if (t >= last[0]) return last[1]; while (b - a > 1) { const m = (a + b) >> 1; tr[m][0] <= t ? a = m : b = m; } const k = (t - tr[a][0]) / (tr[b][0] - tr[a][0]); return tr[a][1] + k * (tr[b][1] - tr[a][1]); };
      return { ok, spare, bad: !ok, dur: 9, pace: "slowed 4.5 times",
        answer: never ? "Yes. This fault is too weak to throw it out of step." : ok ? `Yes, with ${fmt(spare, 0)} ms to spare.` : `No. It slips. Clear the fault ${fmt(spare, 0)} ms sooner.`,
        figs: [["Time limit to clear", never ? "none" : fmt(cct * 1e3, 0) + " ms"], ["Starting angle", fmt(r.delta0 * 180 / Math.PI, 0) + "°"], ["Point of no return", fmt(r.deltaMaxAllowed * 180 / Math.PI, 0) + "°"]],
        why: "The fault blocks power from leaving, but the turbine keeps pushing, so the rotor runs ahead. When the fault clears, the grid pulls it back like a spring. Past the point of no return, the spring lets go.",
        plot: { series: [{ pts }], bad: !ok, hlines: [{ y: r.deltaMaxAllowed * 180 / Math.PI, label: "point of no return" }], band: [0, tc, "fault"], xlabel: "Time (s)", ylabel: "Rotor angle (degrees)", ymin: Math.min(0, ...pts.map((p) => p[1])) * 1.1, ymax: 200, xmin: 0, xmax: 2 },
-       mark: (u) => [u * 2, at(u * 2) * 180 / Math.PI],
+       mark: (u) => { const t = Math.min(u * 2, out); return [t, at(t) * 180 / Math.PI]; },
        alt: "A generator rotor held to the grid by a spring. It swings ahead during the fault.",
        draw(u) {
          const t = u * 2, d = at(t), fault = t < tc, lost = d > r.deltaMaxAllowed, Pe = fault ? (v.bolted ? 0 : p.E / p.Xfault * Math.sin(d)) : p.E / p.Xpost * Math.sin(d), cx = 185, cy = 162;
@@ -238,7 +239,7 @@ const MODS = [
        answer: !now ? `At most ${fmt(Pmax, 0)} MW. Ask for ${v.P} and the voltage collapses.` : `Up to ${fmt(Pmax, 0)} MW. At ${v.P} MW the town gets ${fmt(pct, 0)} % voltage${ok ? "." : pct < 95 ? ", which is too low." : ", which is too high."}`,
        figs: [["Voltage at the town", now ? fmt(now.V, 1) + " kV" : "collapsed"], ["Most it can carry", fmt(Pmax, 0) + " MW"], ["Lost as heat", now ? fmt(now.loss, 1) + " MW" : "–"], ["Line current", now ? fmt(now.I, 0) + " A" : "–"]],
        why: "The line's own reactance uses up voltage as current flows. More demand means more current, which means still less voltage. At the nose of the curve the two effects run away. Capacitors at the town feed that reactance from close by and lift the curve.",
-       plot: { series: [{ pts: [...curve(false), ...curve(true).reverse()] }], bad: !now, vline: { x: v.P, label: "demand" }, hlines: [{ y: 132 * .95, label: "5 % low" }], xlabel: "Power reaching the town (MW)", ylabel: "Voltage at the town (kV)", ymin: 0, xmin: 0, xmax: Math.max(Pmax * 1.12, v.P * 1.05) },
+       plot: { series: [{ pts: [...curve(false), ...curve(true).reverse()] }], bad: !now, vline: { x: v.P, label: "demand" }, hlines: [{ y: 132 * .95, label: "5 % low", left: true }], xlabel: "Power reaching the town (MW)", ylabel: "Voltage at the town (kV)", ymin: 0, xmin: 0, xmax: Math.max(Pmax * 1.12, v.P * 1.05) },
        mark: (u) => { const s = state(u); return [s.P, s.V]; },
        alt: "A power station feeds a town over a line of pylons. The town's windows dim as the voltage falls.",
        draw(u) {
@@ -339,13 +340,14 @@ function plot(o, pinned) {
   if (o.band) h += `<rect x="${X(o.band[0])}" y="${m.t}" width="${X(o.band[1]) - X(o.band[0])}" height="${H - m.t - m.b}" fill="${C.red}" opacity=".22"/><text x="${(X(o.band[0]) + X(o.band[1])) / 2}" y="${m.t - 7}" text-anchor="middle" style="fill:${C.red};font-weight:650">${o.band[2]}</text>`;
   for (const t of ticks(y0, y1, Math.max(3, Math.floor(H / 55)))) h += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(t)}" y2="${Y(t)}" stroke="#145a47"/><text x="${m.l - 9}" y="${Y(t) + 4}" text-anchor="end">${fmt(t, 6).replace(/\.?0+$/, "")}</text>`;
   for (const t of o.xticks?.filter((_, k) => W > 560 || k % 2 === 0) || ticks(x0, x1, Math.max(3, Math.floor(W / 90)))) h += `<text x="${X(t)}" y="${H - m.b + 18}" text-anchor="middle">${o.xname ? o.xname(t) : t.toLocaleString("en-GB")}</text>`;
-  for (const l of o.hlines || []) h += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(l.y)}" y2="${Y(l.y)}" stroke="${C.soft}" stroke-dasharray="3 6"/><text x="${W - m.r}" y="${Y(l.y) - 7}" text-anchor="end">${l.label}</text>`;
+  for (const l of o.hlines || []) h += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(l.y)}" y2="${Y(l.y)}" stroke="${C.soft}" stroke-dasharray="3 6"/>`;
   if (o.vline) h += `<line x1="${X(o.vline.x)}" x2="${X(o.vline.x)}" y1="${m.t}" y2="${H - m.b}" stroke="${C.blue}" stroke-width="2.5"/><text x="${X(o.vline.x) - 7}" y="${(m.t + H - m.b) / 2 + 5}" text-anchor="end" style="fill:${C.blue};font-weight:700">${o.vline.label}</text>`;
   for (const s of all) {
     const colour = s.pinned ? C.soft : s.colour || (o.bad ? C.red : C.gold);
     h += `<path d="${s.pts.map((p, i) => `${i ? "L" : "M"}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("")}" fill="none" stroke="${colour}" stroke-width="${s.pinned ? 2 : s.w || 3.5}" ${s.pinned ? 'stroke-dasharray="7 6"' : ""} stroke-linejoin="round"/>`;
     if (s.label) { const p = s.pts[Math.floor((s.pts.length - 1) * s.at)]; h += `<text x="${X(p[0]) + 6}" y="${Y(p[1]) - 10}" style="fill:${colour};font-weight:700">${s.label}</text>`; }
   }
+  for (const l of o.hlines || []) h += `<text x="${l.left ? m.l + 6 : W - m.r}" y="${Y(l.y) + (l.left ? 17 : -7)}" text-anchor="${l.left ? "start" : "end"}">${l.label}</text>`;
   h += `<text x="${(m.l + W - m.r) / 2}" y="${H - 8}" text-anchor="middle">${o.xlabel}</text><text transform="translate(15 ${(m.t + H - m.b) / 2}) rotate(-90)" text-anchor="middle">${o.ylabel}</text>`;
   h += `<line id="ph" y1="${m.t}" y2="${H - m.b}" stroke="#fff" stroke-width="1.5" opacity=".55"/><circle id="pd" r="7.5" fill="#fff" stroke="${C.deep}" stroke-width="3"/>`;
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.innerHTML = h; svg.setAttribute("aria-label", `${o.ylabel} against ${o.xlabel}`);
