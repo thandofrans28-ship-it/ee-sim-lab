@@ -1,0 +1,90 @@
+name: Operation Apotheosis Remote Science & Playwright Visual QA
+
+on:
+  push:
+    branches: ["ascension/*"]
+  workflow_dispatch:
+
+jobs:
+  apotheosis-science:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+      - name: Install ee-sim-lab + pandapower + pvlib
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e . pandapower pvlib
+      - name: Run Apotheosis 4-Study Scientific Suite (Multi-Feeder 50-Trial Imbalance, 27-Scenario Econ Sensitivity, 36-Design Robust Opt, 5 New SA Cities)
+        run: |
+          python scripts/apotheosis_remote_suite.py
+
+  playwright-visual-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Playwright Chromium
+        run: |
+          pip install playwright
+          playwright install chromium
+      - name: Verify atlas_explorer.html and mainswitch_solar_advisor.html at Desktop (1440x900), Tablet (768x1024) & Mobile (390x844)
+        run: |
+          python - << 'PY'
+          import json
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright
+
+          results = []
+          with sync_playwright() as p:
+              browser = p.chromium.launch()
+              for html_file in ("atlas_explorer.html", "mainswitch_solar_advisor.html"):
+                  url = Path(html_file).resolve().as_uri()
+                  for vp_name, w, h in (("desktop", 1440, 900), ("tablet", 768, 1024), ("mobile", 390, 844)):
+                      page = browser.new_page(viewport={"width": w, "height": h})
+                      errors = []
+                      page.on("pageerror", lambda e: errors.append(str(e)))
+                      page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+                      page.goto(url, wait_until="load")
+
+                      # Interactive checks
+                      if html_file == "atlas_explorer.html":
+                          tabs = page.locator("button[role='tab'], .tab-btn")
+                          tab_count = tabs.count()
+                          for i in range(tab_count):
+                              tabs.nth(i).click()
+                          interaction_ok = tab_count >= 5
+                      else:
+                          before_npv = page.locator("#outNpv").inner_text()
+                          page.locator("#pv").fill("14")
+                          page.locator("#pv").dispatch_event("input")
+                          after_npv = page.locator("#outNpv").inner_text()
+                          interaction_ok = (before_npv != after_npv)
+
+                      overflow = page.evaluate("document.documentElement.scrollWidth > window.innerWidth")
+                      svgs = page.locator("svg").count()
+                      results.append({
+                          "page": html_file,
+                          "viewport": f"{vp_name}_{w}x{h}",
+                          "console_page_errors": len(errors),
+                          "horizontal_overflow": overflow,
+                          "interaction_verified": interaction_ok,
+                          "svg_count": svgs,
+                      })
+                      page.close()
+              browser.close()
+
+          print(json.dumps(results, indent=2))
+          for r in results:
+              assert r["console_page_errors"] == 0, f"Errors on {r}"
+              assert not r["horizontal_overflow"], f"Overflow on {r}"
+              assert r["interaction_verified"], f"Interaction failed on {r}"
+          print("PLAYWRIGHT VISUAL & INTERACTION QA: 6/6 VIEWPORTS PASSED (0 ERRORS, 0 OVERFLOW)")
+          PY

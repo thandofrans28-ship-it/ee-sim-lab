@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline';" />
+  <title>Mainswitch Studio × EE Sim Lab — Interactive SA Solar Risk & Engineering Lab</title>
+  <style>
+    :root { --bg:#0d1117; --card:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#2ea043; --warn:#d29922; --danger:#f85149; --blue:#58a6ff; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--text); line-height:1.5; }
+    header { padding:1.25rem 1.5rem; border-bottom:1px solid var(--border); background:#090c10; }
+    header h1 { margin:0; font-size:1.35rem; }
+    header p { margin:0.35rem 0 0; color:var(--muted); font-size:0.9rem; }
+    main { max-width:1100px; margin:0 auto; padding:1.25rem; display:grid; gap:1.25rem; }
+    .banner { background:#1c2128; border-left:4px solid var(--warn); padding:0.75rem 1rem; border-radius:6px; font-size:0.85rem; color:#d2c598; }
+    .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap:1rem; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:1rem 1.25rem; }
+    h2 { margin:0 0 0.75rem; font-size:1.05rem; color:var(--blue); }
+    label { display:flex; justify-content:space-between; font-size:0.88rem; margin:0.65rem 0 0.2rem; }
+    input[type=range], select { width:100%; accent-color:var(--blue); }
+    select { background:var(--bg); color:var(--text); border:1px solid var(--border); padding:0.45rem; border-radius:6px; }
+    .kpis { display:grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap:0.75rem; margin-top:0.75rem; }
+    .kpi { background:#0d1117; border:1px solid var(--border); border-radius:8px; padding:0.75rem; }
+    .kpi .lbl { font-size:0.75rem; color:var(--muted); }
+    .kpi .val { font-size:1.2rem; font-weight:700; margin-top:0.2rem; }
+    .pos { color:var(--accent); } .neg { color:var(--danger); } .warn { color:var(--warn); }
+    .bar-wrap { margin-top:0.75rem; display:grid; gap:0.5rem; }
+    .bar-row { display:grid; grid-template-columns: 110px 1fr 75px; gap:0.5rem; align-items:center; font-size:0.82rem; }
+    .bar-bg { background:#21262d; height:14px; border-radius:7px; overflow:hidden; }
+    .bar-fill { height:100%; background:var(--blue); transition: width 0.15s ease; }
+    button { background:var(--blue); color:#0d1117; border:none; border-radius:6px; padding:0.5rem 0.9rem; font-weight:600; cursor:pointer; }
+    button:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--warn); outline-offset:2px; }
+    @media (prefers-reduced-motion: reduce) { .bar-fill { transition:none; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Mainswitch Studio × EE Sim Lab — SA Solar Risk &amp; Voltage-Rise Explorer</h1>
+    <p>Private Internal Commercial &amp; Educational Prototype · Grounded in verified <code>ee-sim-lab</code> physics (cross-validated vs. <code>pandapower 3.5.6</code> &amp; <code>pvlib 0.16.2</code>)</p>
+  </header>
+  <main>
+    <div class="banner" role="note">
+      <strong>Disclaimer:</strong> Indicative educational &amp; pre-feasibility simulation only. Not a certified SANS 10142 electrical installation design and not regulated financial advice. Scenario outcomes depend on stated tariff, weather, and equipment assumptions.
+    </div>
+
+    <section class="grid" aria-label="Interactive Solar & Tariff Calculator">
+      <div class="card">
+        <h2>1. Site, Hardware &amp; Tariff Controls</h2>
+        <label for="city"><span>South African City (Real 2024 ERA5)</span></label>
+        <select id="city">
+          <option value="1838,1648">Johannesburg (Highveld, 1,838 kWh/kWp)</option>
+          <option value="1802,1704">Upington (Karoo, high-temp derate)</option>
+          <option value="1655,1867">Cape Town (Mediterranean)</option>
+          <option value="1560,1905">Durban (Subtropical Coast)</option>
+          <option value="1528,1937">East London (Eastern Cape Coast)</option>
+        </select>
+
+        <label for="pv"><span>PV Array Size</span><strong id="pvVal">8 kWp</strong></label>
+        <input id="pv" type="range" min="4" max="16" step="2" value="8" />
+
+        <label for="bess"><span>LiFePO4 Battery</span><strong id="bessVal">15 kWh</strong></label>
+        <input id="bess" type="range" min="5" max="30" step="5" value="15" />
+
+        <label for="tariff"><span>Tariff Regime</span></label>
+        <select id="tariff">
+          <option value="3.25">Municipal Residential IBT (~R3.25/kWh avg)</option>
+          <option value="1.85">Eskom Seasonal Megaflex TOU (~R1.85/kWh blended)</option>
+        </select>
+
+        <label for="stress"><span>Downside Stress (Demand/Surcharge)</span><strong id="stressVal">Baseline (0%)</strong></label>
+        <input id="stress" type="range" min="0" max="40" step="5" value="0" />
+      </div>
+
+      <div class="card" aria-live="polite">
+        <h2>2. Live 15-Year Financial &amp; Reliability Output</h2>
+        <div class="kpis">
+          <div class="kpi"><div class="lbl">Estimated CAPEX</div><div class="val" id="outCapex">R 0</div></div>
+          <div class="kpi"><div class="lbl">Year-1 Solar Yield</div><div class="val" id="outYield">0 MWh</div></div>
+          <div class="kpi"><div class="lbl">15-Yr Net Present Value</div><div class="val" id="outNpv">R 0</div></div>
+          <div class="kpi"><div class="lbl">Simple Payback</div><div class="val" id="outPayback">0.0 yr</div></div>
+        </div>
+        <div class="bar-wrap" id="bars">
+          <div class="bar-row"><span>Self-Consumed</span><div class="bar-bg"><div class="bar-fill" id="barSelf" style="width:65%"></div></div><span id="pctSelf">65%</span></div>
+          <div class="bar-row"><span>NPV Margin</span><div class="bar-bg"><div class="bar-fill" id="barNpv" style="width:50%;background:var(--accent)"></div></div><span id="pctNpv">50%</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" aria-label="Virtual Engineering University Interactive Check">
+      <h2>3. Virtual University Interactive Check — Radial Feeder Voltage Rise</h2>
+      <p style="font-size:0.88rem;color:var(--muted);margin-top:0">Formula: <code>ΔV ≈ (P_export · R − Q_absorb · X) / V_nom</code> on a 400 V LV cable (<code>R = 0.266 Ω</code>, <code>X = 0.049 Ω</code>, <code>R/X = 5.40</code>).</p>
+      <div class="grid">
+        <div>
+          <label for="pExp"><span>PV Active Export (P)</span><strong id="pExpVal">200 kW</strong></label>
+          <input id="pExp" type="range" min="50" max="400" step="10" value="200" />
+          <label for="qAbs"><span>Volt-VAr Absorption (Q)</span><strong id="qAbsVal">0 kVAr</strong></label>
+          <input id="qAbs" type="range" min="0" max="150" step="10" value="0" />
+        </div>
+        <div class="kpi">
+          <div class="lbl">Estimated Bus Voltage (Slack = 1.03 p.u., NRS 048-2 Max = 1.10 p.u.)</div>
+          <div class="val" id="outVpu">1.030 p.u.</div>
+          <div id="outNrs" style="font-size:0.85rem;margin-top:0.35rem"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const fmtZar = v => (v < 0 ? "-R " : "R ") + Math.round(Math.abs(v)).toLocaleString("en-ZA");
+    function updateAll() {
+      const [specYield] = document.getElementById("city").value.split(",").map(Number);
+      const pv = Number(document.getElementById("pv").value);
+      const bess = Number(document.getElementById("bess").value);
+      const tariff = Number(document.getElementById("tariff").value);
+      const stressPct = Number(document.getElementById("stress").value);
+
+      document.getElementById("pvVal").textContent = pv + " kWp";
+      document.getElementById("bessVal").textContent = bess + " kWh";
+      document.getElementById("stressVal").textContent = stressPct === 0 ? "Baseline (0%)" : "-" + stressPct + "% stress";
+
+      const capex = pv * 12500 + bess * 5800 + 35000;
+      const yieldKwh = pv * specYield;
+      const selfFrac = Math.min(0.92, 0.45 + 0.018 * bess);
+      const grossSav = yieldKwh * selfFrac * tariff * (1 - stressPct / 100);
+      const om = capex * 0.015 + (stressPct > 0 ? 3600 : 0);
+      const netAnnual = grossSav - om;
+      // 15-yr NPV at 8% real discount rate (annuity 8.5595) minus Year-12 inverter replacement PV
+      const npv = netAnnual * 8.5595 - capex - (28000 / Math.pow(1.08, 12));
+      const payback = netAnnual > 0 ? capex / netAnnual : 99.9;
+
+      document.getElementById("outCapex").textContent = fmtZar(capex);
+      document.getElementById("outYield").textContent = (yieldKwh / 1000).toFixed(1) + " MWh";
+      const npvEl = document.getElementById("outNpv");
+      npvEl.textContent = fmtZar(npv);
+      npvEl.className = "val " + (npv >= 0 ? "pos" : "neg");
+      document.getElementById("outPayback").textContent = payback >= 50 ? "> 50 yr" : payback.toFixed(1) + " yr";
+      document.getElementById("barSelf").style.width = Math.round(selfFrac * 100) + "%";
+      document.getElementById("pctSelf").textContent = Math.round(selfFrac * 100) + "%";
+      const npvRatio = Math.max(0, Math.min(100, Math.round(((npv + capex) / (2 * capex)) * 100)));
+      document.getElementById("barNpv").style.width = npvRatio + "%";
+      document.getElementById("pctNpv").textContent = npvRatio + "%";
+
+      // Section 3: Voltage rise check
+      const pExp = Number(document.getElementById("pExp").value);
+      const qAbs = Number(document.getElementById("qAbs").value);
+      document.getElementById("pExpVal").textContent = pExp + " kW";
+      document.getElementById("qAbsVal").textContent = qAbs + " kVAr";
+      // Effective aggregated feeder impedance for 10-bus uniform injection (sum_{k=1..10} k/10 = 5.5 segments * 0.06 km)
+      const rEff = 0.443 * 0.06 * 5.5 / 3.0;
+      const xEff = 0.082 * 0.06 * 5.5 / 3.0;
+      const dvPu = (pExp * 1000 * rEff - qAbs * 1000 * xEff) / (400 * 400);
+      const vPu = 1.03 + dvPu;
+      const vEl = document.getElementById("outVpu");
+      vEl.textContent = vPu.toFixed(4) + " p.u.";
+      vEl.className = "val " + (vPu <= 1.10 ? "pos" : "neg");
+      document.getElementById("outNrs").textContent = vPu <= 1.10
+        ? "Compliant with NRS 048-2 (<= 1.10 p.u.)"
+        : "BREACHES NRS 048-2 upper limit (> 1.10 p.u.) — Volt-Watt or BESS required";
+    }
+    ["city","pv","bess","tariff","stress","pExp","qAbs"].forEach(id => {
+      document.getElementById(id).addEventListener("input", updateAll);
+      document.getElementById(id).addEventListener("change", updateAll);
+    });
+    updateAll();
+  </script>
+</body>
+</html>
