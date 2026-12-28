@@ -70,7 +70,7 @@ def solve_radial_power_flow(
     enable_volt_var: bool = False,
     enable_volt_watt: bool = False,
     bess_midday_absorb_frac: float = 0.0,
-    max_iter: int = 120,
+    max_iter: int = 250,
     tol_pu: float = 1e-9,
 ) -> dict[str, Any]:
     """Solve 3-phase balanced radial AC power flow via Backward/Forward Sweep."""
@@ -110,10 +110,10 @@ def solve_radial_power_flow(
             i_branch[b] = acc
 
         v[0] = complex(cfg.v_slack_pu * v_ln_nom, 0.0)
+        alpha = 0.30 if enable_volt_watt else (0.65 if enable_volt_var else 1.0)
         for b in range(1, n + 1):
-            # Mild damping (0.7) ensures smooth convergence under steep Volt-Watt/Volt-VAr droop
             v_new = v[b - 1] - i_branch[b] * z_seg
-            v[b] = 0.7 * v_new + 0.3 * v[b] if (enable_volt_var or enable_volt_watt) else v_new
+            v[b] = alpha * v_new + (1.0 - alpha) * v[b] if alpha < 1.0 else v_new
 
         max_dv = max(abs(v[b] - v_prev[b]) / v_ln_nom for b in range(1, n + 1))
         if max_dv < tol_pu:
@@ -132,14 +132,20 @@ def solve_radial_power_flow(
     v_pu = [round(abs(vb) / v_ln_nom, 5) for vb in v]
     v_max = max(v_pu)
     v_min = min(v_pu)
-    voltage_violation = v_max > cfg.v_max_pu or v_min < cfg.v_min_pu
+    overvoltage = v_max > cfg.v_max_pu
+    undervoltage = v_min < cfg.v_min_pu
+    voltage_violation = overvoltage or undervoltage
     thermal_violation = xfmr_loading_pct > 100.0
 
     binding = "none"
-    if voltage_violation and thermal_violation:
+    if not converged:
+        binding = "solver_non_convergence"
+    elif overvoltage and thermal_violation:
         binding = "both_voltage_and_thermal"
-    elif voltage_violation:
+    elif overvoltage:
         binding = "voltage_upper_1.10pu"
+    elif undervoltage:
+        binding = "voltage_lower_0.90pu"
     elif thermal_violation:
         binding = "thermal_transformer_100pct"
 
@@ -166,6 +172,46 @@ def solve_radial_power_flow(
     }
 
 
+def verify_feasibility_monotonicity(
+    cfg: FeederConfig,
+    *,
+    enable_volt_var: bool = False,
+    enable_volt_watt: bool = False,
+    bess_midday_absorb_frac: float = 0.0,
+    n_samples: int = 40,
+) -> dict[str, Any]:
+    """Verify whether the upper NRS 048-2 hosting boundary is strictly monotonic (connected feasible interval)."""
+    max_per_bus = cfg.xfmr_kva * 2.5 / cfg.n_buses
+    entered_feasible = False
+    left_feasible = False
+    monotonic_upper = True
+    first_feasible_kw = None
+    first_upper_infeasible_kw = None
+    for i in range(n_samples + 1):
+        pv_bus = max_per_bus * (i / n_samples)
+        res = solve_radial_power_flow(
+            cfg, pv_bus,
+            enable_volt_var=enable_volt_var,
+            enable_volt_watt=enable_volt_watt,
+            bess_midday_absorb_frac=bess_midday_absorb_frac,
+        )
+        ok = bool(res["compliant_nrs048"] and res["converged"])
+        if ok and not entered_feasible:
+            entered_feasible = True
+            first_feasible_kw = round(pv_bus * cfg.n_buses, 1)
+        elif not ok and entered_feasible and not left_feasible:
+            left_feasible = True
+            first_upper_infeasible_kw = round(pv_bus * cfg.n_buses, 1)
+        elif ok and left_feasible:
+            monotonic_upper = False
+    return {
+        "monotonic_feasibility": monotonic_upper and entered_feasible,
+        "samples_checked": n_samples + 1,
+        "first_feasible_grid_kw": first_feasible_kw,
+        "first_infeasible_grid_kw": first_upper_infeasible_kw,
+    }
+
+
 def find_exact_hosting_capacity(
     cfg: FeederConfig,
     *,
@@ -173,10 +219,23 @@ def find_exact_hosting_capacity(
     enable_volt_watt: bool = False,
     bess_midday_absorb_frac: float = 0.0,
     tol_total_kw: float = 0.5,
+    check_monotonicity: bool = True,
 ) -> dict[str, Any]:
-    """Binary-search hosting capacity to within tol_total_kw (eliminates coarse sweep artifacts)."""
-    lo = 0.0
+    """Binary-search hosting capacity to within tol_total_kw, separating nameplate from delivered & curtailed power."""
+    mono = (
+        verify_feasibility_monotonicity(
+            cfg,
+            enable_volt_var=enable_volt_var,
+            enable_volt_watt=enable_volt_watt,
+            bess_midday_absorb_frac=bess_midday_absorb_frac,
+        )
+        if check_monotonicity
+        else {"monotonic_feasibility": True, "samples_checked": 0, "first_infeasible_grid_kw": None}
+    )
+    lo = (mono["first_feasible_grid_kw"] or 0.0) / cfg.n_buses
     hi = cfg.xfmr_kva * 2.5 / cfg.n_buses
+    if not mono["monotonic_feasibility"] and mono["first_infeasible_grid_kw"] is not None:
+        hi = min(hi, mono["first_infeasible_grid_kw"] / cfg.n_buses)
     for _ in range(28):
         mid = 0.5 * (lo + hi)
         res = solve_radial_power_flow(
@@ -203,17 +262,30 @@ def find_exact_hosting_capacity(
         enable_volt_watt=enable_volt_watt,
         bess_midday_absorb_frac=bess_midday_absorb_frac,
     )
+    installed_kw = round(lo * cfg.n_buses, 1)
+    bess_absorbed_kw = round(installed_kw * bess_midday_absorb_frac, 2)
+    delivered_grid_kw = at_limit["injected_pv_kw"]
+    usable_total_kw = round(delivered_grid_kw + bess_absorbed_kw, 2)
+    curtailed_kw = round(max(0.0, installed_kw - usable_total_kw), 2)
+    curtailment_pct = round(100.0 * curtailed_kw / max(installed_kw, 1e-6), 1)
     return {
-        "hosting_capacity_kw": round(lo * cfg.n_buses, 1),
+        "hosting_capacity_kw": installed_kw,
+        "delivered_grid_kw": delivered_grid_kw,
+        "bess_absorbed_kw": bess_absorbed_kw,
+        "usable_power_kw": usable_total_kw,
+        "curtailed_power_kw": curtailed_kw,
+        "curtailment_pct": curtailment_pct,
+        "network_loss_kw": at_limit["p_loss_kw"],
         "binding_constraint": just_over["binding_constraint"],
         "v_max_at_limit_pu": at_limit["v_max_pu"],
         "xfmr_loading_at_limit_pct": at_limit["xfmr_loading_pct"],
         "p_balance_err_kw": at_limit["p_balance_err_kw"],
+        "monotonic_feasibility": mono["monotonic_feasibility"],
     }
 
 
 def run_multi_regime_hosting_capacity_study() -> list[dict[str, Any]]:
-    """Compare Unity PF, Volt-VAr, Volt-Watt, and Volt-VAr+BESS across 4 R/X feeder regimes at 0.5 kW precision."""
+    """Compare Unity PF, Volt-VAr, Volt-Watt, and Volt-VAr+BESS across 4 R/X regimes (nameplate vs usable power & curtailment)."""
     rows = []
     for cfg in BENCHMARK_FEEDERS:
         u = find_exact_hosting_capacity(cfg)
@@ -221,18 +293,26 @@ def run_multi_regime_hosting_capacity_study() -> list[dict[str, Any]]:
         vw = find_exact_hosting_capacity(cfg, enable_volt_watt=True)
         vb = find_exact_hosting_capacity(cfg, enable_volt_var=True, bess_midday_absorb_frac=0.25)
         base_kw = max(u["hosting_capacity_kw"], 1e-6)
+        base_usable = max(u["usable_power_kw"], 1e-6)
         rows.append({
             "feeder": cfg.name,
             "v_nom_v": cfg.v_nom_ll_v,
             "rx_ratio": cfg.rx_ratio,
+            "all_monotonic": all(x["monotonic_feasibility"] for x in (u, vv, vw, vb)),
             "unity_pf_kw": u["hosting_capacity_kw"],
+            "unity_usable_kw": u["usable_power_kw"],
             "unity_binding": u["binding_constraint"],
             "volt_var_kw": vv["hosting_capacity_kw"],
             "volt_var_gain_pct": round(100.0 * (vv["hosting_capacity_kw"] - base_kw) / base_kw, 1),
             "volt_var_binding": vv["binding_constraint"],
-            "volt_watt_kw": vw["hosting_capacity_kw"],
-            "volt_watt_gain_pct": round(100.0 * (vw["hosting_capacity_kw"] - base_kw) / base_kw, 1),
+            "volt_watt_nameplate_kw": vw["hosting_capacity_kw"],
+            "volt_watt_nameplate_gain_pct": round(100.0 * (vw["hosting_capacity_kw"] - base_kw) / base_kw, 1),
+            "volt_watt_usable_kw": vw["usable_power_kw"],
+            "volt_watt_usable_gain_pct": round(100.0 * (vw["usable_power_kw"] - base_usable) / base_usable, 1),
+            "volt_watt_curtailed_kw": vw["curtailed_power_kw"],
+            "volt_watt_curtailment_pct": vw["curtailment_pct"],
             "volt_var_bess25_kw": vb["hosting_capacity_kw"],
+            "volt_var_bess25_usable_kw": vb["usable_power_kw"],
             "volt_var_bess25_gain_pct": round(100.0 * (vb["hosting_capacity_kw"] - base_kw) / base_kw, 1),
         })
     return rows

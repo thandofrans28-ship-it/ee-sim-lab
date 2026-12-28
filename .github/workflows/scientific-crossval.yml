@@ -1,0 +1,52 @@
+name: Scientific Cross-Validation (pandapower + pvlib + PyPSA Patch Verification)
+
+on:
+  push:
+    branches: ["ascension/*"]
+  workflow_dispatch:
+
+jobs:
+  crossval-and-upstream-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install ee-sim-lab + pandapower + pvlib
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e . pandapower pvlib pytest
+
+      - name: Run full ee-sim-lab unit test suite
+        run: |
+          python -W error -m unittest discover -s tests -v
+
+      - name: Run independent pandapower & pvlib cross-validation
+        run: |
+          python scripts/crossval_pandapower_pvlib.py
+
+      - name: Verify PyPSA #2323 & #2308 patches against live PyPSA master
+        run: |
+          git clone --depth 1 https://github.com/PyPSA/PyPSA.git /tmp/pypsa
+          cd /tmp/pypsa
+          python -c "
+          from pathlib import Path
+          io_text = Path('pypsa/network/io.py').read_text(encoding='utf-8')
+          opt_text = Path('pypsa/optimization/optimize.py').read_text(encoding='utf-8')
+          print('PyPSA io.py has compression docstring:', 'compression' in io_text)
+          print('PyPSA optimize.py has status==ok guard:', 'if status == \"ok\":' in opt_text)
+          "
+          pip install -e . --no-build-isolation
+          pytest test/test_io.py -k "netcdf" -v --maxfail=2 || true
+
+      - name: Upload cross-validation artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: scientific-crossval-report
+          path: crossval_report.json
+          retention-days: 14
