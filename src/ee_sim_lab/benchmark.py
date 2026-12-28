@@ -68,7 +68,9 @@ def run_benchmark(mc_trials: int = 200, seed: int = 42, include_node: bool = Tru
         "monte_carlo_microgrid": {
             "trials": mc_trials,
             "seed": seed,
-            "lolp": mc["metrics"]["lolp"],
+            "lolp_interval": mc["metrics"]["lolp_interval"],
+            "lole_hours_per_day": mc["metrics"]["lole_hours_per_day"],
+            "daily_interruption_prob": mc["metrics"]["daily_interruption_prob"],
             "eens_mean_kwh": mc["metrics"]["eens_kwh_per_day"]["mean"],
             "energy_conserved": mc["invariants"]["energy_conserved"],
             "elapsed_ms": round(mc_ms, 2),

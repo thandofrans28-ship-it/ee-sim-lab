@@ -6,6 +6,7 @@ __version__ = "1.0.0"
 
 from ee_sim_lab.monte_carlo import (
     MonteCarloConfig,
+    run_convergence_study,
     run_monte_carlo_microgrid,
     run_sensitivity_analysis,
 )
@@ -20,6 +21,7 @@ __all__ = [
     "MonteCarloConfig",
     "list_simulations",
     "run_all_simulations",
+    "run_convergence_study",
     "run_monte_carlo_microgrid",
     "run_sensitivity_analysis",
     "run_simulation",

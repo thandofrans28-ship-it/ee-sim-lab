@@ -11,6 +11,7 @@ from ee_sim_lab import __version__
 from ee_sim_lab.benchmark import run_benchmark
 from ee_sim_lab.monte_carlo import (
     MonteCarloConfig,
+    run_convergence_study,
     run_monte_carlo_microgrid,
     run_sensitivity_analysis,
 )
@@ -94,13 +95,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(json.dumps(out, indent=2))
         else:
             m = out["metrics"]
+            e = out["economics"]
             print(f"SA Solar+BESS Monte Carlo ({cfg.trials} trials, seed={cfg.seed}, Stage {cfg.load_shedding_stage})")
             print(f"  PV={cfg.pv_peak_kw} kWp | BESS={cfg.bess_cap_kwh} kWh")
-            print(f"  LOLP:              {m['lolp']*100:.2f}% (95% CI: {m['lolp_ci95'][0]*100:.2f}%–{m['lolp_ci95'][1]*100:.2f}%)")
-            print(f"  EENS (kWh/day):    mean={m['eens_kwh_per_day']['mean']}  P5={m['eens_kwh_per_day']['p5']}  P50={m['eens_kwh_per_day']['p50']}  P95={m['eens_kwh_per_day']['p95']}")
-            print(f"  Grid Independence: mean={m['grid_independence_pct']['mean']}%  P50={m['grid_independence_pct']['p50']}%")
-            print(f"  Daily Savings:     mean=R {m['daily_savings_zar']['mean']}  P50=R {m['daily_savings_zar']['p50']}")
-            print(f"  Energy Conserved:  {out['invariants']['energy_conserved']} (max residual {out['invariants']['max_energy_balance_residual_kwh']:.2e} kWh)")
+            print(f"  Interval LOLP:        {m['lolp_interval']*100:.2f}% (Bootstrap 95% CI: {m['lolp_interval_bootstrap_ci95'][0]*100:.2f}%–{m['lolp_interval_bootstrap_ci95'][1]*100:.2f}%)")
+            print(f"  LOLE:                 {m['lole_hours_per_day']:.2f} h/day ({m['lole_hours_per_year']:.1f} h/yr)")
+            print(f"  Daily Interruption:   {m['daily_interruption_prob']*100:.2f}% (Wilson 95% CI: {m['daily_interruption_wilson_ci95'][0]*100:.2f}%–{m['daily_interruption_wilson_ci95'][1]*100:.2f}%)")
+            print(f"  EENS (kWh/day):       mean={m['eens_kwh_per_day']['mean']} ± {m['eens_kwh_per_day']['mcse']} MCSE  (P5={m['eens_kwh_per_day']['p5']}, P50={m['eens_kwh_per_day']['p50']}, P95={m['eens_kwh_per_day']['p95']})")
+            print(f"  Grid Independence:    mean={m['grid_independence_pct']['mean']}%  P50={m['grid_independence_pct']['p50']}%")
+            print(f"  Gross Bill Savings:   mean=R {m['gross_energy_bill_savings_zar_per_day']['mean']}/day (energy-only Megaflex TOU)")
+            print(f"  Annualized CAPEX+O&M: R {e['annualized_capex_and_om_zar_per_day']:.2f}/day (Initial CAPEX R {e['initial_capex_zar']:,.0f}, Simple Payback {e['simple_payback_years']} yr)")
+            print(f"  Net Economic Benefit: R {e['net_economic_benefit_zar_per_day']:.2f}/day")
+            print(f"  Energy Conserved:     {out['invariants']['energy_conserved']} (max residual {out['invariants']['max_energy_balance_residual_kwh']:.2e} kWh)")
         return 0 if out["invariants"]["energy_conserved"] else 1
 
     if args.command == "sensitivity":
@@ -109,7 +115,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.json:
             print(json.dumps(out, indent=2))
         else:
-            print(f"Sensitivity Tornado (baseline EENS={out['baseline_eens_kwh']} kWh/day, LOLP={out['baseline_lolp']*100:.2f}%)")
+            print(f"Sensitivity Tornado (baseline EENS={out['baseline_eens_kwh']} kWh/day, Interval LOLP={out['baseline_lolp_interval']*100:.2f}%)")
             for row in out["tornado_ranking"]:
                 print(f"  {row['parameter']:34} swing={row['eens_swing_kwh']:6.4f} kWh/day  (low={row['low_eens_kwh']}, high={row['high_eens_kwh']})")
         return 0
@@ -122,7 +128,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             py_s = out["python_titan_sims"]
             mc_s = out["monte_carlo_microgrid"]
             print(f"Python TITAN Sims: {py_s['passed']}/{py_s['total']} PASS ({py_s['elapsed_ms']} ms)")
-            print(f"Monte Carlo ({mc_s['trials']} trials): LOLP={mc_s['lolp']*100:.2f}%, conserved={mc_s['energy_conserved']} ({mc_s['elapsed_ms']} ms)")
+            print(f"Monte Carlo ({mc_s['trials']} trials): Interval LOLP={mc_s['lolp_interval']*100:.2f}%, LOLE={mc_s['lole_hours_per_day']:.2f} h/d, conserved={mc_s['energy_conserved']} ({mc_s['elapsed_ms']} ms)")
             for nr in out["node_physics_suites"]:
                 st = "PASS" if nr["passed"] else "FAIL"
                 print(f"Node [{st}] {nr['suite']:30} ({nr['elapsed_ms']} ms)  {nr['summary']}")
