@@ -27,7 +27,8 @@ class TestTitanEESims(unittest.TestCase):
         self.assertTrue(html_path.exists())
         txt = html_path.read_text(encoding="utf-8")
         self.assertIn("Content-Security-Policy", txt)
-        self.assertIn("10/10 PASS", txt)
+        self.assertIn("10 of 10 pass their own built-in checks, not checked by anyone else", txt)
+        self.assertNotIn("Independently validated", txt)
 
 
 if __name__ == "__main__":

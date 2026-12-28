@@ -58,7 +58,7 @@ def run_all() -> dict:
 
     cards = []
     for r in results:
-        badge = "VALIDATED" if r["validated"] else "CHECK"
+        badge = "OWN CHECK PASSED" if r["validated"] else "CHECK"
         snippet = html.escape(json.dumps(r["result"], indent=2, default=str)[:480])
         cards.append(
             f'<article class="card"><div class="top"><span class="id">{html.escape(r["id"])}</span>'
@@ -80,7 +80,7 @@ header{{max-width:1160px;margin:0 auto 28px}}h1{{margin:0 0 8px;font-size:28px}}
 h2{{font-size:16px;margin:0 0 10px}}pre{{background:#0d1117;padding:10px;border-radius:8px;overflow:auto;font-size:11px;max-height:190px;margin:0}}
 </style></head><body>
 <header><h1>EE Sim Lab — TITAN 10-Simulation Portfolio</h1>
-<p class="sub">Simulation-based only · Independently validated: {summary['passed_validations']}/{summary['total_simulations']} PASS · Reproducible Python 3.12 models</p></header>
+<p class="sub">Simulation-based only · {summary['passed_validations']} of {summary['total_simulations']} pass their own built-in checks, not checked by anyone else · Reproducible Python 3.12 models</p></header>
 <main class="grid">{''.join(cards)}</main></body></html>"""
     (SIM_DIR / "index.html").write_text(page, encoding="utf-8")
     return summary
