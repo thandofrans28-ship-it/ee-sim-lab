@@ -8,7 +8,7 @@ on:
 jobs:
   crossval-and-upstream-verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -26,25 +26,21 @@ jobs:
         run: |
           python -W error -m unittest discover -s tests -v
 
-      - name: Run independent pandapower & pvlib cross-validation
+      - name: Run independent pandapower (balanced + 3ph unbalanced), full-year pvlib & annual curtailment study
         run: |
           python scripts/crossval_pandapower_pvlib.py
 
-      - name: Verify PyPSA #2323 & #2308 patches against live PyPSA master
+      - name: Verify PyPSA #2323 & #2308 patch targets and upstream netCDF tests
         run: |
           git clone --depth 1 https://github.com/PyPSA/PyPSA.git /tmp/pypsa
           cd /tmp/pypsa
-          python -c "
-          from pathlib import Path
-          io_text = Path('pypsa/network/io.py').read_text(encoding='utf-8')
-          opt_text = Path('pypsa/optimization/optimize.py').read_text(encoding='utf-8')
-          print('PyPSA io.py has compression docstring:', 'compression' in io_text)
-          print('PyPSA optimize.py has status==ok guard:', 'if status == \"ok\":' in opt_text)
-          "
-          pip install -e . --no-build-isolation
-          pytest test/test_io.py -k "netcdf" -v --maxfail=2 || true
+          python -m venv /tmp/pypsa-venv
+          /tmp/pypsa-venv/bin/pip install --upgrade pip
+          /tmp/pypsa-venv/bin/pip install -e . pytest
+          /tmp/pypsa-venv/bin/pytest test/test_io.py -k "netcdf" -v --maxfail=2
 
       - name: Upload cross-validation artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: scientific-crossval-report
