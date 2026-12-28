@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master, "ascension/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run Node.js physics & published-value verification suites
+        run: npm test
+
+      - name: Install Python package in clean environment
+        run: python -m pip install --no-build-isolation -e . || python -m pip install -e .
+
+      - name: Run Python unit & scientific-invariant tests
+        run: |
+          python -W error -m unittest discover -s tests -v
+          python -W error -m unittest discover -s titan_sims -v
+
+      - name: Run reproducible cross-runtime benchmark
+        run: ee-sim-lab benchmark --trials 200 --seed 42

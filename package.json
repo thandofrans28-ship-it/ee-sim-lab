@@ -1,0 +1,14 @@
+{
+  "name": "ee-sim-lab",
+  "version": "1.0.0",
+  "description": "Zero-dependency interactive electrical engineering lab in the browser with textbook-verified physics models.",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "test": "node tests/check_published.js && node tests/check_modules.js && node tests/check_clearing_time.js && node tests/check_faults.js",
+    "test:published": "node tests/check_published.js",
+    "test:modules": "node tests/check_modules.js",
+    "test:clearing": "node tests/check_clearing_time.js",
+    "test:faults": "node tests/check_faults.js"
+  }
+}
