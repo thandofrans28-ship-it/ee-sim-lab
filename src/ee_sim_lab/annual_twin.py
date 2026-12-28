@@ -84,8 +84,8 @@ def fetch_open_meteo_hourly_weather(
         "hours": len(ghi),
         "missing_ghi": missing_ghi,
         "missing_temp": missing_temp,
-        "ghi_w_m2": [0.0 if x is None else float(x) for x in ghi[:8760]],
-        "temp_c": [20.0 if x is None else float(x) for x in temp[:8760]],
+        "ghi_w_m2": [0.0 if x is None else float(x) for x in ghi],
+        "temp_c": [20.0 if x is None else float(x) for x in temp],
     }
 
 
@@ -153,13 +153,19 @@ def _municipal_ibt_monthly_cost_zar(monthly_kwh: float) -> float:
 def run_annual_digital_twin(
     cfg: AnnualTwinConfig | None = None,
     weather: dict[str, Any] | None = None,
+    *,
+    daily_soc_reset: bool = False,
+    enable_temp_derating: bool = True,
+    enable_degradation: bool = True,
+    seasonal_megaflex: bool = True,
 ) -> dict[str, Any]:
-    """Run a continuous 8,760-hour PV+BESS simulation with multi-day SOC carryover & degradation."""
+    """Run a continuous 8,760h / 8,784h (leap-year safe) PV+BESS simulation with ablation switches."""
     c = cfg or AnnualTwinConfig()
     w = weather or build_synthetic_sa_weather_year(c.seed)
     ghi_arr: list[float] = w["ghi_w_m2"]
     temp_arr: list[float] = w["temp_c"]
-    n_hours = min(8760, len(ghi_arr), len(temp_arr))
+    n_days = min(len(ghi_arr), len(temp_arr)) // 24
+    n_hours = n_days * 24
     rng = random.Random(c.seed ^ 0xA5A5)
 
     soh = 1.0
@@ -176,6 +182,8 @@ def run_annual_digital_twin(
     e_grid_import = 0.0
     e_curtail = 0.0
     e_bess_loss = 0.0
+    capacity_fade_shed_kwh = 0.0
+    daily_reset_injection_kwh = 0.0
     unserved_hours = 0
     days_with_interruption = 0
     max_consecutive_unserved_h = 0
@@ -186,13 +194,16 @@ def run_annual_digital_twin(
     monthly_base_kwh = [0.0] * 12
     monthly_hyb_kwh = [0.0] * 12
 
-    for day in range(n_hours // 24):
-        # Winter heating increases SA residential load (~18% higher in Jun-Aug)
-        season = math.cos(2.0 * math.pi * (day - 355) / 365.0)
-        winter_boost = 1.0 + 0.14 * (-season)
-        month = min(11, int(day * 12 / 365))
+    for day in range(n_days):
+        if daily_soc_reset and day > 0:
+            target_reset = c.soc_init * c.bess_cap_kwh * soh
+            daily_reset_injection_kwh += target_reset - soc_kwh
+            soc_kwh = target_reset
 
-        # Sample daily 2-hour load-shedding slots for this stage
+        season = math.cos(2.0 * math.pi * (day - 355) / float(n_days))
+        winter_boost = 1.0 + 0.14 * (-season)
+        month = min(11, int(day * 12 / n_days))
+
         blocks = min(12, max(0, c.load_shedding_stage))
         outage_slots = set(rng.sample(range(12), k=blocks)) if blocks > 0 else set()
         day_had_unserved = False
@@ -203,12 +214,13 @@ def run_annual_digital_twin(
             ghi = ghi_arr[idx]
             t_amb = temp_arr[idx]
 
-            # PV NOCT cell temperature derating
-            t_cell = t_amb + ((c.pv_noct_c - 20.0) / 800.0) * ghi
-            temp_factor = max(0.75, 1.0 - c.pv_temp_coeff_per_c * (t_cell - 25.0))
+            if enable_temp_derating:
+                t_cell = t_amb + ((c.pv_noct_c - 20.0) / 800.0) * ghi
+                temp_factor = max(0.75, 1.0 - c.pv_temp_coeff_per_c * (t_cell - 25.0))
+            else:
+                temp_factor = 1.0
             pv_kw = c.pv_peak_kw * (ghi / 1000.0) * temp_factor * c.pv_bos_eff
 
-            # Diurnal + seasonal SA residential load (kW)
             base_kw = 1.15
             morning = 2.1 * math.exp(-0.5 * ((t_mid - 7.5) / 1.4) ** 2)
             midday = 1.6 * math.exp(-0.5 * ((t_mid - 13.0) / 2.8) ** 2)
@@ -219,9 +231,9 @@ def run_annual_digital_twin(
             eff_cap_kwh = c.bess_cap_kwh * soh
             soc_min_kwh = c.soc_min * eff_cap_kwh
             soc_max_kwh = c.soc_max * eff_cap_kwh
-            # Account for any stored energy shed if capacity fade lowers soc_max_kwh below current soc_kwh
             if soc_kwh > soc_max_kwh:
-                e_bess_loss += soc_kwh - soc_max_kwh
+                shed = soc_kwh - soc_max_kwh
+                capacity_fade_shed_kwh += shed
                 soc_kwh = soc_max_kwh
 
             net_kw = pv_kw - load_kw
@@ -254,7 +266,6 @@ def run_annual_digital_twin(
                     else:
                         unserved = rem
 
-            # Pre-evening grid top-up to 55% SOC if grid is UP
             target_kwh = 0.55 * eff_cap_kwh
             if grid_up == 1 and 14 <= hr < 17 and soc_kwh < target_kwh and bess_chg_ac == 0.0 and bess_dis_ac == 0.0:
                 topup_ac = min(c.bess_p_max_kw * 0.5, (target_kwh - soc_kwh) / c.eta_chg)
@@ -265,8 +276,8 @@ def run_annual_digital_twin(
                     cum_throughput_kwh += in_dc
                     grid_imp += topup_ac
 
-            # Continuous throughput-based LiFePO4 degradation
-            soh = max(0.60, 1.0 - 0.20 * (cum_throughput_kwh / max(rated_life_throughput, 1.0)))
+            if enable_degradation:
+                soh = max(0.60, 1.0 - 0.20 * (cum_throughput_kwh / max(rated_life_throughput, 1.0)))
 
             if unserved > 1e-6:
                 unserved_hours += 1
@@ -283,7 +294,7 @@ def run_annual_digital_twin(
             e_grid_import += grid_imp
             e_curtail += curtail
 
-            rate = _megaflex_hourly_rate_zar(day, hr)
+            rate = _megaflex_hourly_rate_zar(day if seasonal_megaflex else 180, hr)
             tou_base_zar += load_kw * rate
             tou_hyb_zar += grid_imp * rate
             monthly_base_kwh[month] += load_kw
@@ -293,7 +304,10 @@ def run_annual_digital_twin(
             days_with_interruption += 1
 
     delta_stored = soc_kwh - soc_start_kwh
-    balance_residual = abs((e_pv + e_grid_import) - (e_served + e_curtail + e_bess_loss + delta_stored))
+    balance_residual = abs(
+        (e_pv + e_grid_import + daily_reset_injection_kwh)
+        - (e_served + e_curtail + e_bess_loss + capacity_fade_shed_kwh + delta_stored)
+    )
 
     ibt_base_yr = sum(_municipal_ibt_monthly_cost_zar(m) for m in monthly_base_kwh)
     ibt_hyb_yr = sum(_municipal_ibt_monthly_cost_zar(m) for m in monthly_hyb_kwh)
@@ -302,16 +316,17 @@ def run_annual_digital_twin(
 
     chosen_savings_yr = ibt_savings_yr if c.tariff_mode == "municipal_residential_ibt" else tou_savings_yr
     econ_cfg = MonteCarloConfig(pv_peak_kw=c.pv_peak_kw, bess_cap_kwh=c.bess_cap_kwh)
-    econ = compute_lifecycle_economics(econ_cfg, chosen_savings_yr / 365.0)
-    econ_ibt = compute_lifecycle_economics(econ_cfg, ibt_savings_yr / 365.0)
-    econ_tou = compute_lifecycle_economics(econ_cfg, tou_savings_yr / 365.0)
+    econ = compute_lifecycle_economics(econ_cfg, chosen_savings_yr / float(n_days))
+    econ_ibt = compute_lifecycle_economics(econ_cfg, ibt_savings_yr / float(n_days))
+    econ_tou = compute_lifecycle_economics(econ_cfg, tou_savings_yr / float(n_days))
 
     return {
-        "model": "sa_energy_digital_twin_8760h_v1",
+        "model": "sa_energy_digital_twin_8760h_v2",
         "weather_source": w.get("source"),
         "config": asdict(c),
         "reliability": {
             "hours_simulated": n_hours,
+            "days_simulated": n_days,
             "lolp_hourly": round(unserved_hours / n_hours, 4),
             "lole_hours_per_year": unserved_hours,
             "days_with_interruption": days_with_interruption,
@@ -323,6 +338,7 @@ def run_annual_digital_twin(
             "end_of_year1_soh_pct": round(soh * 100.0, 2),
             "annual_dc_throughput_kwh": round(cum_throughput_kwh, 1),
             "equivalent_full_cycles_yr1": round(cum_throughput_kwh / (2.0 * c.bess_cap_kwh * 0.80), 1),
+            "capacity_fade_shed_kwh": round(capacity_fade_shed_kwh, 6),
         },
         "tariff_comparison": {
             "municipal_residential_ibt": {
