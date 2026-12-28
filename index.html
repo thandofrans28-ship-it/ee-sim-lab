@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EE Sim Lab</title>
-<meta name="description" content="Five electrical machines and circuits you can run, pause and break: an RLC circuit, a DC-DC converter, grid frequency, generator stability and a motor start.">
+<meta name="description" content="Eight electrical experiments you can run, pause and break: circuits, converters, harmonics, motors, power lines, generators, the grid, and a solar house in a power cut.">
 <meta name="theme-color" content="#0a4636">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%230a4636%27/%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%278%27 fill=%27none%27 stroke=%27%23f0c04a%27 stroke-width=%275%27/%3E%3C/svg%3E">
 <link rel="stylesheet" href="lab.css">
@@ -24,18 +24,30 @@
       <canvas id="stage" role="img"></canvas>
       <div class="run">
         <button type="button" id="play"></button>
-        <button type="button" id="pin" aria-pressed="false">Pin curve</button>
+        <input id="moment" type="range" min="0" max="1000" value="0" aria-label="Moment in the experiment">
         <span id="pace"></span>
       </div>
-      <label class="timeline">Replay <input id="moment" type="range" min="0" max="1000" value="0" aria-label="Experiment progress"><span id="percent"></span></label>
       <svg id="plot" role="img"></svg>
     </div>
-    <form class="ctl" id="ctl" onsubmit="return false"></form>
+    <div class="side">
+      <form class="ctl" id="ctl" onsubmit="return false"></form>
+      <div class="tools">
+        <button type="button" id="reset">Reset</button>
+        <button type="button" id="pin" aria-pressed="false">Pin curve</button>
+        <button type="button" id="save">Save data</button>
+      </div>
+    </div>
   </div>
   <div class="under">
     <dl id="figs"></dl>
     <p class="why" id="why"></p>
   </div>
+  <div class="theory">
+    <section aria-labelledby="h-eq"><h3 id="h-eq">The equations</h3><dl id="eqs"></dl></section>
+    <section aria-labelledby="h-li"><h3 id="h-li">Where the model stops</h3><ul id="limits"></ul></section>
+    <section aria-labelledby="h-pr"><h3 id="h-pr">How we checked it</h3><p id="proof"></p></section>
+  </div>
+  <p class="on"><a id="next" href="#rlc"></a></p>
 </main>
 <footer>Simulation for learning. Typical textbook values, not a specific product, and not a substitute for a registered engineer.</footer>
 <script src="lab-physics.js"></script>
