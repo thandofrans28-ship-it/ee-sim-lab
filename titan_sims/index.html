@@ -9,11 +9,12 @@ header{max-width:1160px;margin:0 auto 28px}h1{margin:0 0 8px;font-size:28px}
 .card{background:#161b22;border:1px solid #30363d;border-radius:12px;padding:18px}
 .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:12px}
 .id{color:#58a6ff;font-family:monospace}.badge{background:#1f6feb;color:#fff;padding:2px 8px;border-radius:999px;font-weight:700}
+.badge.bad{background:#b62324}.fail{color:#ff9492;font-size:13px;margin:0 0 10px}
 h2{font-size:16px;margin:0 0 10px}pre{background:#0d1117;padding:10px;border-radius:8px;overflow:auto;font-size:11px;max-height:190px;margin:0}
 </style></head><body>
 <header><h1>EE Sim Lab — TITAN 10-Simulation Portfolio</h1>
-<p class="sub">Simulation-based only · 10 of 10 pass their own built-in checks, not checked by anyone else · Reproducible Python 3.12 models</p></header>
-<main class="grid"><article class="card"><div class="top"><span class="id">01_solar_bess_microgrid</span><span class="badge">OWN CHECK PASSED</span></div><h2>PV + BESS Microgrid Dispatch (Eskom Stage 4 &amp; 6)</h2><pre>{
+<p class="sub">Simulation-based only · 8 of 10 pass their own built-in checks, not checked by anyone else · Reproducible Python 3.12 models</p></header>
+<main class="grid"><article class="card"><div class="top"><span class="id">01_solar_bess_microgrid</span><span class="badge bad">OWN CHECK FAILED</span></div><h2>PV + BESS Microgrid Dispatch (Eskom Stage 4 &amp; 6)</h2><p class="fail">Fails: full_stage4_survivability</p><pre>{
   &quot;id&quot;: &quot;01_solar_bess_microgrid&quot;,
   &quot;title&quot;: &quot;PV + BESS Microgrid Dispatch (Eskom Stage 4 &amp; 6)&quot;,
   &quot;domain&quot;: &quot;Microgrids &amp; Energy Storage&quot;,
@@ -34,7 +35,7 @@ h2{font-size:16px;margin:0 0 10px}pre{background:#0d1117;padding:10px;border-rad
     &quot;f0_hz&quot;: 50.0,
     &quot;s_base_mw&quot;: 30000.0,
     &quot;h_inertia_s&quot;: 4.2,
-    &quot;d_load_pu&quot;:</pre></article><article class="card"><div class="top"><span class="id">03_buck_boost_inverter</span><span class="badge">OWN CHECK PASSED</span></div><h2>DC-DC Buck/Boost Converter &amp; 230 V / 50 Hz SPWM Inverter</h2><pre>{
+    &quot;d_load_pu&quot;:</pre></article><article class="card"><div class="top"><span class="id">03_buck_boost_inverter</span><span class="badge bad">OWN CHECK FAILED</span></div><h2>DC-DC Buck/Boost Converter &amp; 230 V / 50 Hz SPWM Inverter</h2><p class="fail">Fails: inverter_thd_below_3pct</p><pre>{
   &quot;id&quot;: &quot;03_buck_boost_inverter&quot;,
   &quot;title&quot;: &quot;DC-DC Buck/Boost Converter &amp; 230 V / 50 Hz SPWM Inverter&quot;,
   &quot;domain&quot;: &quot;Power Electronics&quot;,

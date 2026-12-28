@@ -21,14 +21,16 @@ def load_module(path: Path):
 def _is_valid(res: dict) -> bool:
     if "validated" in res:
         return bool(res["validated"])
-    if "validation" in res and isinstance(res["validation"], dict):
-        v = res["validation"]
-        if "all_passed" in v:
-            return bool(v["all_passed"])
-        if "passed" in v:
-            return bool(v["passed"])
-        return all(bool(x) for x in v.values() if isinstance(x, bool))
-    return True
+    for key in ("verification", "validation"):
+        if isinstance(res.get(key), dict):
+            v = res[key]
+            return v.get("passed", v.get("all_passed")) is True
+    return False  # a model that reports no check of its own has not passed one
+
+
+def _failed_checks(res: dict) -> list[str]:
+    checks = (res.get("verification") or {}).get("checks") or {}
+    return [name for name, ok in checks.items() if not ok]
 
 
 def run_all() -> dict:
@@ -58,11 +60,13 @@ def run_all() -> dict:
 
     cards = []
     for r in results:
-        badge = "OWN CHECK PASSED" if r["validated"] else "CHECK"
+        badge = "OWN CHECK PASSED" if r["validated"] else "OWN CHECK FAILED"
+        failed = ", ".join(_failed_checks(r["result"]))
+        note = f'<p class="fail">Fails: {html.escape(failed)}</p>' if failed else ""
         snippet = html.escape(json.dumps(r["result"], indent=2, default=str)[:480])
         cards.append(
             f'<article class="card"><div class="top"><span class="id">{html.escape(r["id"])}</span>'
-            f'<span class="badge">{badge}</span></div><h2>{html.escape(r["title"])}</h2>'
+            f'<span class="badge{"" if r["validated"] else " bad"}">{badge}</span></div><h2>{html.escape(r["title"])}</h2>{note}'
             f'<pre>{snippet}</pre></article>'
         )
 
@@ -77,6 +81,7 @@ header{{max-width:1160px;margin:0 auto 28px}}h1{{margin:0 0 8px;font-size:28px}}
 .card{{background:#161b22;border:1px solid #30363d;border-radius:12px;padding:18px}}
 .top{{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:12px}}
 .id{{color:#58a6ff;font-family:monospace}}.badge{{background:#1f6feb;color:#fff;padding:2px 8px;border-radius:999px;font-weight:700}}
+.badge.bad{{background:#b62324}}.fail{{color:#ff9492;font-size:13px;margin:0 0 10px}}
 h2{{font-size:16px;margin:0 0 10px}}pre{{background:#0d1117;padding:10px;border-radius:8px;overflow:auto;font-size:11px;max-height:190px;margin:0}}
 </style></head><body>
 <header><h1>EE Sim Lab — TITAN 10-Simulation Portfolio</h1>

@@ -1,13 +1,13 @@
 {
   "total_simulations": 10,
-  "passed_validations": 10,
-  "all_passed": true,
+  "passed_validations": 8,
+  "all_passed": false,
   "simulations": [
     {
       "file": "01_solar_bess_microgrid.py",
       "id": "01_solar_bess_microgrid",
       "title": "PV + BESS Microgrid Dispatch (Eskom Stage 4 & 6)",
-      "validated": true,
+      "validated": false,
       "result": {
         "id": "01_solar_bess_microgrid",
         "title": "PV + BESS Microgrid Dispatch (Eskom Stage 4 & 6)",
@@ -2680,7 +2680,7 @@
       "file": "03_buck_boost_inverter.py",
       "id": "03_buck_boost_inverter",
       "title": "DC-DC Buck/Boost Converter & 230 V / 50 Hz SPWM Inverter",
-      "validated": true,
+      "validated": false,
       "result": {
         "id": "03_buck_boost_inverter",
         "title": "DC-DC Buck/Boost Converter & 230 V / 50 Hz SPWM Inverter",

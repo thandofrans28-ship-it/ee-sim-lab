@@ -6,17 +6,25 @@ import json
 import unittest
 from pathlib import Path
 
-from run_all_and_validate import run_all
+from run_all_and_validate import _is_valid, run_all
 
 SIM_DIR = Path(__file__).resolve().parent
 
 
 class TestTitanEESims(unittest.TestCase):
-    def test_all_10_simulations_execute_and_validate(self):
+    def test_a_failed_or_missing_check_never_counts_as_passed(self):
+        self.assertFalse(_is_valid({}))
+        self.assertFalse(_is_valid({"verification": {"passed": False}}))
+        self.assertFalse(_is_valid({"verification": {}}))
+        self.assertTrue(_is_valid({"verification": {"passed": True}}))
+
+    def test_all_10_simulations_run_and_the_two_known_failures_are_reported(self):
         summary = run_all()
         self.assertEqual(summary["total_simulations"], 10)
-        self.assertEqual(summary["passed_validations"], 10)
-        self.assertTrue(summary["all_passed"])
+        # Update this only when a model is really repaired, never by loosening its check.
+        failed = [r["file"][:2] for r in summary["simulations"] if not r["validated"]]
+        self.assertEqual(failed, ["01", "03"])
+        self.assertFalse(summary["all_passed"])
         self.assertTrue((SIM_DIR / "titan_sims_results.json").exists())
         loaded = json.loads((SIM_DIR / "titan_sims_results.json").read_text(encoding="utf-8"))
         self.assertEqual(len(loaded["simulations"]), 10)
@@ -27,7 +35,8 @@ class TestTitanEESims(unittest.TestCase):
         self.assertTrue(html_path.exists())
         txt = html_path.read_text(encoding="utf-8")
         self.assertIn("Content-Security-Policy", txt)
-        self.assertIn("10 of 10 pass their own built-in checks, not checked by anyone else", txt)
+        self.assertIn("8 of 10 pass their own built-in checks, not checked by anyone else", txt)
+        self.assertEqual(txt.count("OWN CHECK FAILED"), 2)
         self.assertNotIn("Independently validated", txt)
 
 
