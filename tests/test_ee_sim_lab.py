@@ -82,8 +82,10 @@ class TestMonteCarloScientificInvariants(unittest.TestCase):
         self.assertGreater(econ["initial_capex_zar"], 0.0)
         self.assertGreater(econ["annualized_capex_and_om_zar_per_day"], 0.0)
         self.assertLess(econ["net_economic_benefit_zar_per_day"], gross)
-        self.assertIsNotNone(econ["simple_payback_years"])
-        self.assertGreater(econ["simple_payback_years"], 0.0)
+        self.assertIsNotNone(econ["gross_simple_payback_years"])
+        self.assertIsNotNone(econ["operating_cashflow_payback_years"])
+        self.assertLess(econ["gross_simple_payback_years"], econ["operating_cashflow_payback_years"])
+        self.assertIsNotNone(econ["irr_pct"])
 
     def test_stage_zero_has_zero_unserved_energy_and_zero_lolp(self):
         out = run_monte_carlo_microgrid(MonteCarloConfig(trials=50, seed=7, load_shedding_stage=0))
@@ -120,9 +122,9 @@ class TestSensitivityAndBenchmarkAndCLI(unittest.TestCase):
     def test_sensitivity_analysis_returns_sorted_ranking(self):
         out = run_sensitivity_analysis(MonteCarloConfig(trials=60, seed=42, load_shedding_stage=6))
         ranking = out["tornado_ranking"]
-        self.assertEqual(len(ranking), 4)
-        swings = [r["eens_swing_kwh"] for r in ranking]
-        self.assertEqual(swings, sorted(swings, reverse=True))
+        self.assertEqual(len(ranking), 6)
+        keys = [(r["eens_swing_kwh"], r["npv_swing_zar"]) for r in ranking]
+        self.assertEqual(keys, sorted(keys, reverse=True))
 
     def test_benchmark_passes_all_suites(self):
         out = run_benchmark(mc_trials=50, seed=42, include_node=True)

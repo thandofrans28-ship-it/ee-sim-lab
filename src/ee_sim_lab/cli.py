@@ -98,14 +98,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             e = out["economics"]
             print(f"SA Solar+BESS Monte Carlo ({cfg.trials} trials, seed={cfg.seed}, Stage {cfg.load_shedding_stage})")
             print(f"  PV={cfg.pv_peak_kw} kWp | BESS={cfg.bess_cap_kwh} kWh")
-            print(f"  Interval LOLP:        {m['lolp_interval']*100:.2f}% (Bootstrap 95% CI: {m['lolp_interval_bootstrap_ci95'][0]*100:.2f}%–{m['lolp_interval_bootstrap_ci95'][1]*100:.2f}%)")
+            print(f"  Interval LOLP:        {m['lolp_interval']*100:.2f}% (Day-Cluster Bootstrap 95% CI: {m['lolp_interval_day_cluster_bootstrap_ci95'][0]*100:.2f}%–{m['lolp_interval_day_cluster_bootstrap_ci95'][1]*100:.2f}%)")
             print(f"  LOLE:                 {m['lole_hours_per_day']:.2f} h/day ({m['lole_hours_per_year']:.1f} h/yr)")
             print(f"  Daily Interruption:   {m['daily_interruption_prob']*100:.2f}% (Wilson 95% CI: {m['daily_interruption_wilson_ci95'][0]*100:.2f}%–{m['daily_interruption_wilson_ci95'][1]*100:.2f}%)")
             print(f"  EENS (kWh/day):       mean={m['eens_kwh_per_day']['mean']} ± {m['eens_kwh_per_day']['mcse']} MCSE  (P5={m['eens_kwh_per_day']['p5']}, P50={m['eens_kwh_per_day']['p50']}, P95={m['eens_kwh_per_day']['p95']})")
             print(f"  Grid Independence:    mean={m['grid_independence_pct']['mean']}%  P50={m['grid_independence_pct']['p50']}%")
             print(f"  Gross Bill Savings:   mean=R {m['gross_energy_bill_savings_zar_per_day']['mean']}/day (energy-only Megaflex TOU)")
-            print(f"  Annualized CAPEX+O&M: R {e['annualized_capex_and_om_zar_per_day']:.2f}/day (Initial CAPEX R {e['initial_capex_zar']:,.0f}, Simple Payback {e['simple_payback_years']} yr)")
-            print(f"  Net Economic Benefit: R {e['net_economic_benefit_zar_per_day']:.2f}/day")
+            print(f"  Payback (Yr):         Gross Simple={e['gross_simple_payback_years']} | Operating CF={e['operating_cashflow_payback_years']} | Discounted={e['discounted_payback_years']}")
+            print(f"  15-Yr Lifecycle:      NPV=R {e['npv_zar']:,.2f} | IRR={e['irr_pct']}% | Initial CAPEX=R {e['initial_capex_zar']:,.0f}")
             print(f"  Energy Conserved:     {out['invariants']['energy_conserved']} (max residual {out['invariants']['max_energy_balance_residual_kwh']:.2e} kWh)")
         return 0 if out["invariants"]["energy_conserved"] else 1
 
