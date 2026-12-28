@@ -87,18 +87,18 @@ def crossval_pvlib() -> dict:
     rows = []
     for ghi, tamb in test_points:
         # ee-sim-lab formula from annual_twin.py
-        t_cell_ours = tamb + (cfg.noct_c - 20.0) / 800.0 * ghi
-        derate_ours = max(0.5, 1.0 + cfg.temp_coeff_per_c * (t_cell_ours - 25.0))
-        p_ours_kw = cfg.pv_peak_kw * (ghi / 1000.0) * derate_ours * cfg.pv_derate
+        t_cell_ours = tamb + (cfg.pv_noct_c - 20.0) / 800.0 * ghi
+        derate_ours = max(0.5, 1.0 - cfg.pv_temp_coeff_per_c * (t_cell_ours - 25.0))
+        p_ours_kw = cfg.pv_peak_kw * (ghi / 1000.0) * derate_ours * cfg.pv_bos_eff
 
-        # pvlib Faiman cell temperature + PVWatts DC (gamma_pdc = -0.0038/C, system losses = 1 - pv_derate)
+        # pvlib Faiman cell temperature + PVWatts DC (gamma_pdc = -pv_temp_coeff_per_c)
         t_cell_pvlib = float(pvlib.temperature.faiman(poa_global=ghi, temp_air=tamb, wind_speed=2.0))
         p_pvlib_dc_kw = float(pvlib.pvsystem.pvwatts_dc(
             effective_irradiance=ghi,
             temp_cell=t_cell_pvlib,
             pdc0=cfg.pv_peak_kw,
-            gamma_pdc=cfg.temp_coeff_per_c,
-        )) * cfg.pv_derate
+            gamma_pdc=-cfg.pv_temp_coeff_per_c,
+        )) * cfg.pv_bos_eff
 
         rel_diff_pct = 100.0 * (p_ours_kw - p_pvlib_dc_kw) / max(p_pvlib_dc_kw, 1e-6)
         rows.append({
