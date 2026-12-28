@@ -37,7 +37,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-          cache: "pip"
 
       - name: Clone PyPSA master and verify #2323 & #2308 before-patch FAIL vs after-patch PASS
         run: |

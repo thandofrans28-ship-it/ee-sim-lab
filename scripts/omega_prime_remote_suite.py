@@ -307,7 +307,7 @@ def study_4_multiyear_robust_optimisation() -> dict:
                 AnnualTwinConfig(pv_peak_kw=pv, bess_cap_kwh=bess, load_shedding_stage=4, tariff_mode="municipal_residential_ibt", seed=42),
                 weather=w,
             )
-            npv_table[key][yr] = out["economics"]["npv_15yr_zar"]
+            npv_table[key][yr] = out["economics"]["npv_zar"]
 
     best_per_year = {yr: max(npv_table[k][yr] for k in npv_table) for yr in years}
     max_regret = {k: round(max(best_per_year[yr] - npv_table[k][yr] for yr in years), 2) for k in npv_table}
