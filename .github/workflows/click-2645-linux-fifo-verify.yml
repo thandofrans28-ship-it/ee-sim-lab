@@ -1,0 +1,106 @@
+name: Olympus Linux FIFO Verification (pallets/click #2645)
+
+on:
+  push:
+    branches: ["ascension/*"]
+    paths:
+      - ".github/workflows/click-2645-linux-fifo-verify.yml"
+  workflow_dispatch:
+
+jobs:
+  click-2645-linux-fifo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Reproduce pallets/click #2645 Linux FIFO bug BEFORE patch, apply fix, verify AFTER patch
+        run: |
+          git clone --depth 1 https://github.com/pallets/click.git /tmp/click
+          cd /tmp/click
+          echo "=== UPSTREAM CLICK HEAD ==="
+          git rev-parse --short HEAD
+          python -m venv /tmp/click-venv
+          /tmp/click-venv/bin/pip install --upgrade pip
+          /tmp/click-venv/bin/pip install -e . pytest
+
+          cat << 'EOF' > /tmp/test_click_2645_fifo.py
+          import os
+          import subprocess
+          import sys
+          import time
+          import click
+
+          def test_lazyfile_reads_linux_fifo_without_draining(tmp_path):
+              fifo = tmp_path / "pipe.fifo"
+              os.mkfifo(fifo)
+
+              # Writer process opens fifo for writing, sends payload, and exits
+              writer = subprocess.Popen(
+                  [sys.executable, "-c", f"import pathlib; p = pathlib.Path({str(fifo)!r}); p.write_bytes(b'hello-fifo')"],
+                  stderr=subprocess.PIPE,
+              )
+              try:
+                  lf = click.utils.LazyFile(str(fifo), mode="rb")
+                  # Wait so writer exits if LazyFile eagerly opened & closed the fifo!
+                  time.sleep(0.35)
+                  # Read with a strict alarm/timeout via subprocess or non-blocking check
+                  reader = subprocess.run(
+                      [sys.executable, "-c",
+                       f"import time, click; lf = click.utils.LazyFile({str(fifo)!r}, 'rb'); time.sleep(0.35); print(lf.read().decode())"],
+                      capture_output=True, text=True, timeout=3,
+                  )
+              except subprocess.TimeoutExpired:
+                  raise AssertionError("LazyFile hung on FIFO because eager open/close broke the writer!")
+              finally:
+                  writer.kill()
+                  writer.wait()
+
+              # Direct single-process check using a fresh fifo
+              fifo2 = tmp_path / "pipe2.fifo"
+              os.mkfifo(fifo2)
+              w2 = subprocess.Popen(
+                  [sys.executable, "-c", f"open({str(fifo2)!r}, 'wb').write(b'ok-payload')"],
+                  stderr=subprocess.PIPE,
+              )
+              try:
+                  lf2 = click.utils.LazyFile(str(fifo2), mode="rb")
+                  time.sleep(0.35)
+                  # If LazyFile eagerly opened & closed, w2 already got BrokenPipeError or exited, and open() blocks!
+                  assert w2.poll() is None, f"Writer exited prematurely (rc={w2.returncode}) due to eager FIFO open/close!"
+                  data = lf2.read()
+                  lf2.close()
+                  assert data == b"ok-payload"
+              finally:
+                  w2.wait(timeout=3)
+          EOF
+
+          echo "=== STEP 1: CONFIRM LINUX FIFO REGRESSION FAILS BEFORE PATCH ==="
+          if /tmp/click-venv/bin/pytest /tmp/test_click_2645_fifo.py -q; then
+            echo "ERROR: Expected pre-patch FIFO test to fail!"
+            exit 1
+          else
+            echo "CONFIRMED: Pre-patch Linux FIFO test FAILED as expected."
+          fi
+
+          echo "=== STEP 2: APPLY MINIMAL stat.S_ISFIFO PATCH TO src/click/utils.py ==="
+          /tmp/click-venv/bin/python - << 'PY'
+          from pathlib import Path
+          p = Path("src/click/utils.py")
+          txt = p.read_text(encoding="utf-8")
+          if "import stat\n" not in txt:
+              txt = txt.replace("import os\n", "import os\nimport stat\n", 1)
+          old = '            if "r" in mode:\n                # Open and close the file in case we\'re opening it for\n                # reading so that we can catch at least some errors in\n                # some cases early.\n                open(filename, mode).close()'
+          new = '            if "r" in mode and not stat.S_ISFIFO(os.stat(filename).st_mode):\n                # Open and close the file in case we\'re opening it for\n                # reading so that we can catch at least some errors in\n                # some cases early. Skip FIFOs to avoid draining/breaking pipes.\n                open(filename, mode).close()'
+          assert old in txt, "Target snippet not found in src/click/utils.py"
+          p.write_text(txt.replace(old, new, 1), encoding="utf-8")
+          PY
+
+          echo "=== EXACT GIT DIFF ==="
+          git diff
+
+          echo "=== STEP 3: CONFIRM LINUX FIFO TEST + CLICK TEST SUITE PASS AFTER PATCH ==="
+          /tmp/click-venv/bin/pytest /tmp/test_click_2645_fifo.py -v
+          /tmp/click-venv/bin/pytest tests/test_utils.py -q
