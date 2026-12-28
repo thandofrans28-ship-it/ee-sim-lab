@@ -6,7 +6,7 @@ Open `index.html`. No build step and no network needed. Simulation only: it give
 
 - `lab-physics.js`: the models, no drawing. `lab.js`: drawing, controls, equations and limits. `lab.css`: look.
 - The address keeps your settings, for example `index.html#line?P=90&len=150&Qc=60`. "Save data" gives a CSV file.
-- Tests: `node tests/check_published.js` (published values), `node tests/check_modules.js`, `node tests/check_clearing_time.js`, and in a real browser `node tests/browser/controls.js`. `node tests/browser/shots.js <folder>` makes picture sheets. The browser scripts need Playwright; set `PLAYWRIGHT` to its folder.
+- Tests: `node tests/check_published.js` (published values), `node tests/check_modules.js`, `node tests/check_clearing_time.js`, `node tests/check_faults.js`, and in a real browser `node tests/browser/controls.js`. `node tests/browser/shots.js <folder>` makes picture sheets. The browser scripts need Playwright; set `PLAYWRIGHT` to its folder.
 - Font: Libre Franklin, SIL Open Font License (`fonts/OFL-LibreFranklin.txt`).
 
 ## Where the numbers come from

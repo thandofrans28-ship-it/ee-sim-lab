@@ -17,7 +17,8 @@ const s = run("solar", { kwp: 10, kwh: 0, start: 11, len: 2 }).r;
 assert.strictEqual(s.s.darkMin, 120); assert(s.s.day.every((d) => !d.cut || d.pv === 0)); assert(s.answer.startsWith("No. Without a battery"), s.answer);
 // 6. tasks say Done only for the right answer
 assert.strictEqual(run("solar", { keep: true, kwh: 5.5 }).done, true); assert.strictEqual(run("solar", { keep: true, kwh: 19.5 }).done, "near"); assert(!run("solar", { keep: true, kwh: 2 }).done);
-assert.strictEqual(run("motor", { vpct: 70 }).done, true); assert.strictEqual(run("motor", { vpct: 100 }).done, "near"); assert(run("motor", { vpct: 64, deep: 3 }).done !== true);
+assert.strictEqual(run("motor", { vpct: 70 }).done, true); assert.strictEqual(run("motor", { vpct: 83 }).done, "near"); assert.strictEqual(run("motor", {}).done, false);  // untouched: still "Try this"
+ assert(run("motor", { vpct: 64, deep: 3 }).done !== true);
 assert.strictEqual(run("converter", { topo: "boost", L: 500, fsw: 100 }).done, true);
 const inverted = run("converter", { topo: "buck-boost", D: .67, L: 500, fsw: 100 }); assert(inverted.r.answer.startsWith("Minus 2") && inverted.done !== true, "minus 24 V is not 24 V: " + inverted.r.answer);
 // 7. pressing the graph at x puts the marker at x
