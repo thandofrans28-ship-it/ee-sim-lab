@@ -34,47 +34,26 @@ jobs:
           import click
 
           def test_lazyfile_reads_linux_fifo_without_draining(tmp_path):
+              LazyCls = getattr(click.utils, "_LazyFile", getattr(click.utils, "LazyFile", None))
+              assert LazyCls is not None
               fifo = tmp_path / "pipe.fifo"
               os.mkfifo(fifo)
-
-              # Writer process opens fifo for writing, sends payload, and exits
               writer = subprocess.Popen(
-                  [sys.executable, "-c", f"import pathlib; p = pathlib.Path({str(fifo)!r}); p.write_bytes(b'hello-fifo')"],
+                  [sys.executable, "-c", f"open({str(fifo)!r}, 'wb').write(b'ok-payload')"],
                   stderr=subprocess.PIPE,
               )
               try:
-                  lf = click.utils.LazyFile(str(fifo), mode="rb")
-                  # Wait so writer exits if LazyFile eagerly opened & closed the fifo!
+                  lf = LazyCls(str(fifo), mode="rb")
                   time.sleep(0.35)
-                  # Read with a strict alarm/timeout via subprocess or non-blocking check
-                  reader = subprocess.run(
-                      [sys.executable, "-c",
-                       f"import time, click; lf = click.utils.LazyFile({str(fifo)!r}, 'rb'); time.sleep(0.35); print(lf.read().decode())"],
-                      capture_output=True, text=True, timeout=3,
-                  )
-              except subprocess.TimeoutExpired:
-                  raise AssertionError("LazyFile hung on FIFO because eager open/close broke the writer!")
-              finally:
-                  writer.kill()
-                  writer.wait()
-
-              # Direct single-process check using a fresh fifo
-              fifo2 = tmp_path / "pipe2.fifo"
-              os.mkfifo(fifo2)
-              w2 = subprocess.Popen(
-                  [sys.executable, "-c", f"open({str(fifo2)!r}, 'wb').write(b'ok-payload')"],
-                  stderr=subprocess.PIPE,
-              )
-              try:
-                  lf2 = click.utils.LazyFile(str(fifo2), mode="rb")
-                  time.sleep(0.35)
-                  # If LazyFile eagerly opened & closed, w2 already got BrokenPipeError or exited, and open() blocks!
-                  assert w2.poll() is None, f"Writer exited prematurely (rc={w2.returncode}) due to eager FIFO open/close!"
-                  data = lf2.read()
-                  lf2.close()
+                  # If _LazyFile eagerly opened & closed the FIFO, the writer exited early with BrokenPipeError!
+                  assert writer.poll() is None, f"Writer exited prematurely (rc={writer.returncode}) due to eager FIFO open/close!"
+                  data = lf.read()
+                  lf.close()
                   assert data == b"ok-payload"
               finally:
-                  w2.wait(timeout=3)
+                  if writer.poll() is None:
+                      writer.kill()
+                  writer.wait(timeout=3)
           EOF
 
           echo "=== STEP 1: CONFIRM LINUX FIFO REGRESSION FAILS BEFORE PATCH ==="
