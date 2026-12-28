@@ -1,7 +1,7 @@
 /* EE Sim Lab, web edition: the physics behind each module.
    Plain functions, no DOM. Runs in the browser (window.LabPhysics) and in
-   Node (module.exports), so tests/web/check_physics.js can compare every
-   function with the Python package's results. Simulation only. */
+   Node (module.exports), so tests/check_published.js can compare every
+   function with published numbers. Simulation only. */
 (function (root) {
   "use strict";
 
@@ -73,9 +73,11 @@
   }
 
   // ---------- 3. one-area frequency response (exact second-order solution)
+  // Reheat steam turbine as in Anderson and Mirheydar, IEEE Trans. Power Systems 5(3), 1990: a share F of the
+  // governor's answer is immediate, the rest arrives with time constant Tg. F = 0 is a turbine with no fast part.
   function frequency(p, t) {
-    const { H, D, R, Tg, dP, f0 } = p;
-    const a2 = 2 * H * Tg, a1 = 2 * H + D * Tg, a0 = D + 1 / R;
+    const { H, D, R, Tg, dP, f0, F = 0 } = p;
+    const a2 = 2 * H * Tg, a1 = 2 * H + D * Tg + F * Tg / R, a0 = D + 1 / R;
     const dss = -dP / a0, x0 = -dss, v0 = -dP / (2 * H);   // y = df - dss: y(0) = -dss, y'(0) = -dP/2H
     const disc = a1 * a1 - 4 * a2 * a0;
     let y;
@@ -176,7 +178,65 @@
     return { torque: pag / ws, Iline: Math.sqrt(3) * abs(I1), speedRpm: (1 - s) * 120 * m.f / m.poles };
   }
 
-  const api = { rlcStep, rlcSummary, converter, frequency, frequencySummary, swing, criticalAngle,
+  // ---------- 6. power line feeding a load: nominal pi line, voltage held at the sending end.
+  // Units: kV, MW, Mvar, ohm, siemens (kV^2 / ohm = MW). With W = V^2 the load flow is one quadratic, so no iteration.
+  function lineTerms(p) {
+    const R = p.r * p.len, X = p.x * p.len, B = p.b * p.len / 2 + p.Qc / (p.E * p.E), t = Math.sqrt(1 - p.pf * p.pf) / p.pf, Z2 = R * R + X * X;
+    return { R, X, B, t, Z2, a: 1 - 2 * X * B + Z2 * B * B, k: 2 * (R + X * t) - 2 * Z2 * t * B };
+  }
+  function line(p, lower = false) {  // lower: the second, unstable answer
+    const { R, X, B, t, Z2, a, k } = lineTerms(p), b = k * p.P - p.E * p.E, c = Z2 * p.P * p.P * (1 + t * t), d = b * b - 4 * a * c;
+    if (d < 0) return null;
+    const W = (-b + (lower ? -1 : 1) * Math.sqrt(d)) / (2 * a), Q = p.P * t - B * W, I2 = W > 0 ? (p.P * p.P + Q * Q) / W : 0;
+    return { V: Math.sqrt(Math.max(W, 0)), loss: R * I2, sent: p.P + R * I2, I: Math.sqrt(I2 / 3) * 1e3, angle: Math.atan2(X * p.P - R * Q, W + R * p.P + X * Q) };
+  }
+  function lineSummary(p) {
+    const { t, Z2, a, k } = lineTerms(p);
+    return { Pmax: p.E * p.E / (k + 2 * Math.sqrt(Z2 * a * (1 + t * t))), now: line(p) };
+  }
+
+  // ---------- 7. rectifier line current as a sum of harmonics, for a perfectly smooth DC current of 1.
+  // pulses: 4 stands for the single-phase square wave (all odd orders), 6 and 12 for the usual three-phase bridges.
+  const harmonicAmp = (pulses, h) => h % pulses === 1 || h % pulses === pulses - 1 ? 4 / Math.PI * Math.sin(h * Math.PI / (pulses === 4 ? 2 : 3)) / h : 0;
+  function harmonics(p) {  // f5, f7: share of that harmonic taken away by a filter
+    const all = (Math.PI / p.pulses) ** 2 / Math.sin(Math.PI / p.pulses) ** 2 - 1;  // sum of 1/h^2 without the first
+    const cut = (h, f) => harmonicAmp(p.pulses, h) ? (1 - (1 - f) ** 2) / (h * h) : 0;
+    const thd = Math.sqrt(Math.max(0, all - cut(5, p.f5) - cut(7, p.f7))), rms1 = Math.abs(harmonicAmp(p.pulses, 1)) / Math.SQRT2;
+    return { thd, rms1, rms: rms1 * Math.hypot(1, thd), factor: 1 / Math.hypot(1, thd) };
+  }
+
+  // ---------- 8. a house with solar panels and a battery, minute by minute from 06:00 to 06:00.
+  // Clear day: half a sine from 06:00 to 18:00, peak 0.65 kW per kWp. Battery: 90 % usable, 95 % each way, charges at half its size an hour.
+  const HOUSE = [.4, .35, .35, .35, .45, .8, 1.4, 1.5, 1.1, .9, .8, .8, .9, .8, .8, .9, 1.2, 1.7, 2.2, 2.1, 1.6, 1.2, .8, .5];
+  function solarDay(p) {
+    const shape = p.shape || HOUSE, sum = shape.reduce((a, b) => a + b, 0), eta = .95, low = .1 * p.kwh, dt = 1 / 60, day = [];
+    const t = { solar: 0, grid: 0, spill: 0, served: 0, loss: 0, darkMin: 0, missing: 0, stored: 0 };
+    let e = p.kwh;
+    for (let n = 0; n < 3 * 1440; n++) {  // two days to settle, the third is kept
+      const m = n % 1440, hour = 6 + m / 60, cut = hour >= p.start && hour < p.start + p.len, keep = n >= 2880;
+      if (n === 2880) t.stored = -e;
+      const pv = hour < 18 ? p.kwp * .65 * Math.sin(Math.PI * (hour - 6) / 12) : 0, load = p.use * shape[Math.floor(hour) % 24] / sum;
+      let bat = 0, grid = 0, dark = 0, spill = 0, need = load - pv;  // bat > 0 feeds the house, in kW at the house side
+      if (need > 0) {
+        if (cut || !p.keep) bat = Math.min(need, Math.max(0, (e - low) * eta / dt));
+        need -= bat; if (cut) dark = need; else grid = need;
+      } else {
+        const room = Math.min((p.kwh - e) / eta / dt, p.kwh / 2); bat = -Math.min(-need, room); spill = -need + bat;
+      }
+      if (p.keep && !cut && bat <= 0) { const top = Math.min((p.kwh - e) / eta / dt, p.kwh / 2) + bat; if (top > 0) { grid += top; bat -= top; } }  // the grid tops the battery up
+      const lost = bat > 0 ? bat / eta - bat : -bat * (1 - eta);
+      e -= (bat > 0 ? bat / eta : bat * eta) * dt;
+      if (keep) {
+        const isDark = dark > 1e-6;
+        day.push({ hour, soc: p.kwh ? e / p.kwh : 0, pv, load, bat, grid, spill, cut, dark: isDark });
+        t.solar += pv * dt; t.grid += grid * dt; t.spill += spill * dt; t.served += (load - dark) * dt; t.missing += dark * dt; t.loss += lost * dt; t.darkMin += isDark;
+      }
+    }
+    t.stored += e;
+    return { day, ...t, need: p.use, ownShare: 1 - Math.min(1, t.grid / Math.max(p.use, 1e-9)) };
+  }
+
+  const api = { line, lineSummary, harmonicAmp, harmonics, solarDay,  rlcStep, rlcSummary, converter, frequency, frequencySummary, swing, criticalAngle,
                 criticalClearingTimeBolted, criticalClearingTime, motorPoint };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.LabPhysics = api;
