@@ -13,19 +13,19 @@ header{max-width:1160px;margin:0 auto 28px}h1{margin:0 0 8px;font-size:28px}
 h2{font-size:16px;margin:0 0 10px}pre{background:#0d1117;padding:10px;border-radius:8px;overflow:auto;font-size:11px;max-height:190px;margin:0}
 </style></head><body>
 <header><h1>EE Sim Lab — TITAN 10-Simulation Portfolio</h1>
-<p class="sub">Simulation-based only · 8 of 10 pass their own built-in checks, not checked by anyone else · Reproducible Python 3.12 models</p></header>
-<main class="grid"><article class="card"><div class="top"><span class="id">01_solar_bess_microgrid</span><span class="badge bad">OWN CHECK FAILED</span></div><h2>PV + BESS Microgrid Dispatch (Eskom Stage 4 &amp; 6)</h2><p class="fail">Fails: full_stage4_survivability</p><pre>{
+<p class="sub">Simulation-based only · 10 of 10 pass their own built-in checks, not checked by anyone else · Reproducible Python 3.12 models</p></header>
+<main class="grid"><article class="card"><div class="top"><span class="id">01_solar_bess_microgrid</span><span class="badge">OWN CHECK PASSED</span></div><h2>PV + BESS Microgrid Dispatch (Eskom Stage 4 &amp; 6)</h2><pre>{
   &quot;id&quot;: &quot;01_solar_bess_microgrid&quot;,
   &quot;title&quot;: &quot;PV + BESS Microgrid Dispatch (Eskom Stage 4 &amp; 6)&quot;,
   &quot;domain&quot;: &quot;Microgrids &amp; Energy Storage&quot;,
   &quot;standard&quot;: &quot;NRS 097-2-1 / IEEE 1547&quot;,
-  &quot;summary&quot;: &quot;15 kWp PV + 30 kWh BESS achieves 96.55% load survivability under Stage 4 and 92.24% under Stage 6 (reducing unserved energy from 25.95 kWh to 6.6531 kWh).&quot;,
+  &quot;summary&quot;: &quot;15 kWp PV + 30 kWh BESS achieves 100.0% load survivability under Stage 4 and 100.0% under Stage 6 (reducing unserved energy from 25.95 kWh to 0.0 kWh).&quot;,
   &quot;parameters&quot;: {
     &quot;n_steps&quot;: 96,
     &quot;pv_peak_kw&quot;: 15.0,
     &quot;bess_cap_kwh&quot;: 30.0,
     &quot;bess_p_max_kw&quot;: 10.0,
-    &quot;soc_mi</pre></article><article class="card"><div class="top"><span class="id">02_grid_frequency_stability</span><span class="badge">OWN CHECK PASSED</span></div><h2>50 Hz SA Grid Swing-Equation Frequency Stability &amp; BESS PFR</h2><pre>{
+    &quot;soc_min&quot;:</pre></article><article class="card"><div class="top"><span class="id">02_grid_frequency_stability</span><span class="badge">OWN CHECK PASSED</span></div><h2>50 Hz SA Grid Swing-Equation Frequency Stability &amp; BESS PFR</h2><pre>{
   &quot;id&quot;: &quot;02_grid_frequency_stability&quot;,
   &quot;title&quot;: &quot;50 Hz SA Grid Swing-Equation Frequency Stability &amp; BESS PFR&quot;,
   &quot;domain&quot;: &quot;Power System Stability&quot;,
@@ -35,19 +35,19 @@ h2{font-size:16px;margin:0 0 10px}pre{background:#0d1117;padding:10px;border-rad
     &quot;f0_hz&quot;: 50.0,
     &quot;s_base_mw&quot;: 30000.0,
     &quot;h_inertia_s&quot;: 4.2,
-    &quot;d_load_pu&quot;:</pre></article><article class="card"><div class="top"><span class="id">03_buck_boost_inverter</span><span class="badge bad">OWN CHECK FAILED</span></div><h2>DC-DC Buck/Boost Converter &amp; 230 V / 50 Hz SPWM Inverter</h2><p class="fail">Fails: inverter_thd_below_3pct</p><pre>{
+    &quot;d_load_pu&quot;:</pre></article><article class="card"><div class="top"><span class="id">03_buck_boost_inverter</span><span class="badge">OWN CHECK PASSED</span></div><h2>DC-DC Buck/Boost Converter &amp; 230 V / 50 Hz SPWM Inverter</h2><pre>{
   &quot;id&quot;: &quot;03_buck_boost_inverter&quot;,
   &quot;title&quot;: &quot;DC-DC Buck/Boost Converter &amp; 230 V / 50 Hz SPWM Inverter&quot;,
   &quot;domain&quot;: &quot;Power Electronics&quot;,
   &quot;standard&quot;: &quot;SANS 10142-1 / IEC 62109&quot;,
-  &quot;summary&quot;: &quot;3 kW Buck (95.9% eff, D=0.12), Boost (95.9% eff, D=0.88), and Unipolar SPWM Inverter (230.352 Vrms, THD 18.641%, 97.46% eff).&quot;,
+  &quot;summary&quot;: &quot;3 kW Buck (95.9% eff, D=0.12), Boost (95.9% eff, D=0.88), and Unipolar SPWM Inverter (230.251 Vrms, THD 0.083%, 97.46% eff).&quot;,
   &quot;parameters&quot;: {
     &quot;v_bus_hv&quot;: 400.0,
     &quot;v_bus_lv&quot;: 48.0,
     &quot;p_out_w&quot;: 3000.0,
     &quot;f_sw_dc_hz&quot;: 50000.0,
     &quot;l_buck_h&quot;: 0.00018,
-    &quot;c_buck_f&quot;: 0.</pre></article><article class="card"><div class="top"><span class="id">04_battery_degradation</span><span class="badge">OWN CHECK PASSED</span></div><h2>LiFePO4 BESS Calendar + Cycle Aging (10-Year SA Projection)</h2><pre>{
+    &quot;c_buck_f&quot;: 0.0</pre></article><article class="card"><div class="top"><span class="id">04_battery_degradation</span><span class="badge">OWN CHECK PASSED</span></div><h2>LiFePO4 BESS Calendar + Cycle Aging (10-Year SA Projection)</h2><pre>{
   &quot;id&quot;: &quot;04_battery_degradation&quot;,
   &quot;title&quot;: &quot;LiFePO4 BESS Calendar + Cycle Aging (10-Year SA Projection)&quot;,
   &quot;domain&quot;: &quot;Electrochemical Storage &amp; Reliability&quot;,
