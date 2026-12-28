@@ -16,13 +16,18 @@ h1 { margin:0 0 6px; font-size:26px; letter-spacing:-0.02em; }
 .tabs { display:flex; flex-wrap:wrap; gap:8px; margin:16px 0 20px; }
 button.tab { background:var(--card); color:var(--fg); border:1px solid var(--border); padding:8px 14px; border-radius:6px; cursor:pointer; font-weight:600; font-size:13px; }
 button.tab.active { background:var(--accent); border-color:var(--accent); color:#fff; }
-.panel { display:none; background:var(--card); border:1px solid var(--border); border-radius:10px; padding:20px; margin-bottom:20px; }
+.panel { display:none; background:var(--card); border:1px solid var(--border); border-radius:10px; padding:20px; margin-bottom:20px; overflow-x:auto; max-width:100%; }
 .panel.active { display:block; }
-.kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin-bottom:18px; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; margin-bottom:18px; }
 .kpi { background:#0d1117; border:1px solid var(--border); border-radius:8px; padding:14px; }
 .kpi .lbl { font-size:12px; color:var(--muted); }
 .kpi .val { font-size:22px; font-weight:700; margin-top:4px; }
 table { width:100%; border-collapse:collapse; font-size:13px; margin-top:12px; }
+@media (max-width: 640px) {
+  body { padding:12px; }
+  .panel { padding:12px; }
+  table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+}
 th, td { padding:8px 10px; border-bottom:1px solid var(--border); text-align:right; }
 th:first-child, td:first-child { text-align:left; }
 th { color:var(--muted); font-weight:600; }
@@ -38,11 +43,11 @@ svg { width:100%; height:auto; background:#0d1117; border:1px solid var(--border
     <p class="sub">Driven exclusively by verified Open-Meteo ERA5 (CC BY 4.0) 8,760/8,784h simulations &amp; radial AC power-flow outputs · Simulation-only research tool</p>
   </header>
   <nav class="tabs" role="tablist">
-    <button class="tab active" data-tab="cities">10 SA Cities (2024)</button>
-    <button class="tab" data-tab="decade">Johannesburg 10-Year (2015–2024)</button>
-    <button class="tab" data-tab="grid">LV Feeder Hosting Capacity (NRS 048-2)</button>
-    <button class="tab" data-tab="ablation">Scientific Ablation &amp; Uncertainty</button>
-    <button class="tab" data-tab="pareto">Pareto Sizing Frontier</button>
+    <button class="tab active" role="tab" aria-selected="true" data-tab="cities">10 SA Cities (2024)</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="decade">Johannesburg 10-Year (2015–2024)</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="grid">LV Feeder Hosting Capacity (NRS 048-2)</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="ablation">Scientific Ablation &amp; Uncertainty</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="pareto">Pareto Sizing Frontier</button>
   </nav>
 
   <section id="cities" class="panel active"></section>
@@ -56,9 +61,10 @@ const DATA = {"jhb_10yr_2015_2024": [{"year": 2015, "hours": 8760, "missing_ghi"
 
 document.querySelectorAll('button.tab').forEach(btn => {
   btn.addEventListener('click', () => {
-    document.querySelectorAll('button.tab').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('button.tab').forEach(b => { b.classList.remove('active'); b.setAttribute('aria-selected', 'false'); });
     document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
     btn.classList.add('active');
+    btn.setAttribute('aria-selected', 'true');
     document.getElementById(btn.dataset.tab).classList.add('active');
   });
 });
