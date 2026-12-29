@@ -152,7 +152,7 @@ def study_3_highs_lp_vs_heuristic_full_year_jhb() -> dict:
     hr = np.arange(T) % 24
     load_kw = np.where((hr >= 18) & (hr <= 20), 3.4, np.where((hr >= 7) & (hr <= 9), 2.1, 0.85))
     tariffs = eskom_tou_import_tariffs(T)
-    cfg = LPDispatchConfig(cap_kwh=10.0, p_max_kw=5.0)
+    cfg = LPDispatchConfig(cap_kwh=10.0, p_max_kw=5.0, terminal_soc_gte_init=False)
 
     lp_res = solve_lp_optimal_dispatch(pv_kw, load_kw, tariffs, cfg)
     heur_res = solve_heuristic_self_consumption_dispatch(pv_kw, load_kw, tariffs, cfg)
