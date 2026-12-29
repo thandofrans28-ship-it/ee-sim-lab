@@ -199,17 +199,31 @@ def solve_rolling_horizon_mpc(
         h_end = min(T, t0 + horizon_hours)
         h_len = h_end - t0
 
+        # CRIT-04 FIX: All forecast lookups MUST strictly reference indices < t0 (never future!)
+        def _causal_same_hour_idx(t_fut: int, n_days: int = 1) -> list[int]:
+            # Shift backward in multiples of 24h until strictly < t0
+            steps_back = ((t_fut - t0) // 24) + 1
+            first_past = t_fut - 24 * steps_back
+            return [first_past - 24 * d for d in range(n_days) if first_past - 24 * d >= 0]
+
         if forecast_mode == "persistence_24h":
-            pv_fc = np.array([pv_act[t - 24] if t >= 24 else pv_act[0] for t in range(t0, h_end)], dtype=float)
-            ld_fc = np.array([ld_act[t - 24] if t >= 24 else ld_act[t] for t in range(t0, h_end)], dtype=float)
+            pv_fc = np.array(
+                [float(pv_act[idx[0]]) if (idx := _causal_same_hour_idx(t, 1)) else 0.0 for t in range(t0, h_end)],
+                dtype=float,
+            )
+            ld_fc = np.array(
+                [float(ld_act[idx[0]]) if (idx := _causal_same_hour_idx(t, 1)) else (float(ld_act[t0 - 1]) if t0 > 0 else 1.0) for t in range(t0, h_end)],
+                dtype=float,
+            )
         elif forecast_mode == "ma_7d":
-            # Strictly causal 7-day same-hour moving average (zero future leakage)
-            pv_fc_list = []
-            for t in range(t0, h_end):
-                hist = [pv_act[t - 24 * d] for d in range(1, 8) if t - 24 * d >= 0]
-                pv_fc_list.append(float(np.mean(hist)) if hist else float(pv_act[0]))
-            pv_fc = np.asarray(pv_fc_list, dtype=float)
-            ld_fc = np.array([ld_act[t - 24] if t >= 24 else ld_act[t] for t in range(t0, h_end)], dtype=float)
+            pv_fc = np.array(
+                [float(np.mean(pv_act[idx])) if (idx := _causal_same_hour_idx(t, 7)) else 0.0 for t in range(t0, h_end)],
+                dtype=float,
+            )
+            ld_fc = np.array(
+                [float(ld_act[idx[0]]) if (idx := _causal_same_hour_idx(t, 1)) else (float(ld_act[t0 - 1]) if t0 > 0 else 1.0) for t in range(t0, h_end)],
+                dtype=float,
+            )
         elif forecast_mode == "perfect":
             pv_fc = pv_act[t0:h_end]
             ld_fc = ld_act[t0:h_end]
@@ -227,6 +241,7 @@ def solve_rolling_horizon_mpc(
             dt_hours=cfg.dt_hours,
             export_tariff_zar_per_kwh=cfg.export_tariff_zar_per_kwh,
             wear_cost_zar_per_kwh=cfg.wear_cost_zar_per_kwh,
+            grid_max_kw=cfg.grid_max_kw,
             terminal_soc_gte_init=False,
         )
         plan = solve_lp_optimal_dispatch(pv_fc, ld_fc, c_imp[t0:h_end], sub_cfg)

@@ -156,14 +156,21 @@ def study_1_pybamm_physical_validity_and_mechanisms() -> dict:
         q25 = float(sol_ok.cycles[-1].steps[0]["Discharge capacity [A.h]"].entries[-1])
         sv = sol_ok.summary_variables
         sv_keys = set(getattr(sv, "all_variables", []))
+        def _last_sv(var_name: str) -> float | None:
+            if var_name not in sv_keys:
+                return None
+            v = sv[var_name]
+            seq = v.entries if hasattr(v, "entries") else v
+            return round(float(seq[-1]), 4) if len(seq) > 0 else None
+
         out["okane2022_coupled_dfn_25cycles"] = {
             "status": "verified",
             "mechanisms": ["SEI", "lithium_plating", "particle_cracking", "stress_driven_LAM"],
             "cycle_1_ah": round(q1, 4),
             "cycle_25_ah": round(q25, 4),
             "capacity_fade_25cycles_pct": round(100.0 * (q1 - q25) / max(q1, 1e-9), 4),
-            "lli_pct_cycle25": round(float(sv["Loss of lithium inventory [%]"].entries[-1]), 4) if "Loss of lithium inventory [%]" in sv_keys else None,
-            "lam_neg_pct_cycle25": round(float(sv["Loss of active material in negative electrode [%]"].entries[-1]), 4) if "Loss of active material in negative electrode [%]" in sv_keys else None,
+            "lli_pct_cycle25": _last_sv("Loss of lithium inventory [%]"),
+            "lam_neg_pct_cycle25": _last_sv("Loss of active material in negative electrode [%]"),
             "extrapolation_caveat": "Reported strictly over 25 simulated 1C/0.5C cycles; non-linear sqrt(N) SEI + knee-point mechanics prohibit naive linear extrapolation to 365+ cycles.",
         }
     except Exception as exc:

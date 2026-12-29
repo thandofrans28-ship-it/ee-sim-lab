@@ -115,15 +115,26 @@ def forecast_walk_forward_ridge(
 
     w = np.zeros(n_feat, dtype=float)
     for t0 in range(warmup_hours, T, refit_every_hours):
-        # Fit strictly on past observations [168, t0)
-        start_fit = min(168, t0 - 24)
-        X_tr = X_all[start_fit:t0]
-        y_tr = y[start_fit:t0]
+        # CRIT-01 FIX: Fit strictly on past observations up to (t0 - 24) so predictions at
+        # t0..t0+23 never use targets y[t0-24..t0-1] within the 24h day-ahead forecast horizon!
+        end_fit = max(168 + 24, t0 - 24)
+        start_fit = min(168, end_fit - 24)
+        X_tr = X_all[start_fit:end_fit]
+        y_tr = y[start_fit:end_fit]
         w = np.linalg.solve(X_tr.T @ X_tr + reg, X_tr.T @ y_tr)
         t1 = min(T, t0 + refit_every_hours)
         preds = X_all[t0:t1] @ w
         out[t0:t1] = np.maximum(0.0, preds)
     return out
+
+
+def _finite_sample_conformal_quantile(residuals: np.ndarray, alpha: float) -> float:
+    """Exact Angelopoulos & Bates finite-sample split-conformal quantile: k = ceil((n+1)*(1-alpha))."""
+    n = len(residuals)
+    if n == 0:
+        return 0.5
+    k = min(n, max(1, math.ceil((n + 1) * (1.0 - alpha))))
+    return float(np.partition(residuals, k - 1)[k - 1])
 
 
 def rolling_conformal_intervals(
@@ -132,24 +143,39 @@ def rolling_conformal_intervals(
     *,
     window_hours: int = 24 * 14,
     alpha: float = 0.20,
+    condition_by_hour: bool = True,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Strictly causal rolling split-conformal prediction intervals at nominal level (1 - alpha).
 
-    Uses ONLY past residuals |y[s] - y_hat[s]| for s in [t - window, t - 24) to avoid leakage.
+    CRIT-03 & MAJ-08 FIX:
+    - Uses ONLY strictly past residuals s < t - 24 (zero sub-24h leakage).
+    - Conditions calibration by hour-of-day (`condition_by_hour=True`, same hour over past 30 days)
+      so ~50% nighttime zero-residuals never pull daytime intervals down to ~60% under-coverage!
+    - Applies exact finite-sample order statistic k = ceil((n + 1) * (1 - alpha)).
     """
     T = len(y_true)
     lo = np.zeros(T, dtype=float)
     hi = np.zeros(T, dtype=float)
     abs_res = np.abs(y_true - y_hat)
-    for t in range(T):
-        end_cal = t - 24
-        start_cal = max(0, end_cal - window_hours)
-        if end_cal - start_cal >= 24:
-            q = float(np.quantile(abs_res[start_cal:end_cal], min(1.0, 1.0 - alpha)))
-        else:
-            q = 0.5
-        lo[t] = max(0.0, float(y_hat[t]) - q)
-        hi[t] = float(y_hat[t]) + q
+    if condition_by_hour:
+        lookback_days = max(14, window_hours // 24)
+        for t in range(T):
+            # Strictly past same-hour residuals at t - 24*d for d = 2..lookback_days+1
+            # (d >= 2 ensures index <= t - 48 < t - 24 for strict 24h forecast origin!)
+            idx = [t - 24 * d for d in range(2, lookback_days + 2) if t - 24 * d >= 0]
+            q = _finite_sample_conformal_quantile(abs_res[idx], alpha) if idx else 0.5
+            lo[t] = max(0.0, float(y_hat[t]) - q)
+            hi[t] = float(y_hat[t]) + q
+    else:
+        for t in range(T):
+            end_cal = t - 24
+            start_cal = max(0, end_cal - window_hours)
+            if end_cal - start_cal >= 24:
+                q = _finite_sample_conformal_quantile(abs_res[start_cal:end_cal], alpha)
+            else:
+                q = 0.5
+            lo[t] = max(0.0, float(y_hat[t]) - q)
+            hi[t] = float(y_hat[t]) + q
     return lo, hi
 
 
@@ -203,11 +229,19 @@ def verify_no_future_leakage(
     forecaster: Callable[[np.ndarray], np.ndarray],
     y: np.ndarray,
     probe_index: int,
+    *,
+    min_lead_hours: int = 24,
 ) -> bool:
-    """Perturb all values strictly after `probe_index` (y[probe_index+1:]) and verify y_hat[:probe_index+1] is identical."""
+    """CRIT-01 FIX: Perturb y starting at `probe_index - min_lead_hours + 1` (including y[probe_index]!).
+
+    For a genuine day-ahead (24h lead) causal forecaster, predictions at `probe_index` must depend
+    ONLY on observations at indices `<= probe_index - min_lead_hours`. Even an identity oracle
+    `y_hat[t] = y[t]` now FAILS this check immediately.
+    """
     y1 = np.asarray(y, dtype=float).copy()
     y2 = y1.copy()
-    y2[probe_index + 1:] = y2[probe_index + 1:] * 3.7 + 99.0
+    perturb_start = max(0, probe_index - min_lead_hours + 1)
+    y2[perturb_start:] = y2[perturb_start:] * 3.7 + 99.0
     f1 = forecaster(y1)
     f2 = forecaster(y2)
     return bool(np.allclose(f1[: probe_index + 1], f2[: probe_index + 1], atol=1e-12))
