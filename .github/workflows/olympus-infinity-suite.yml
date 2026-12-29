@@ -1,0 +1,28 @@
+name: Operation Olympus Infinity Scientific Suite
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/ee_sim_lab/forecasting_lab.py"
+      - "tests/test_forecasting_lab.py"
+      - "src/ee_sim_lab/lp_dispatch.py"
+      - "scripts/olympus_infinity_remote_suite.py"
+      - ".github/workflows/olympus-infinity-suite.yml"
+  workflow_dispatch:
+
+jobs:
+  olympus-infinity-science:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install ee-sim-lab, SciPy (HiGHS LP/MILP) & PyBaMM
+        run: pip install --no-cache-dir -e . scipy pybamm
+      - name: Run Forecasting Leakage & LP/MILP Unit Tests
+        run: python -m unittest tests/test_forecasting_lab.py tests/test_lp_dispatch.py -v
+      - name: Run Olympus Infinity Suite (PyBaMM Repair + 15 City-Yr Forecasting + MILP Negative Tariff)
+        run: python scripts/olympus_infinity_remote_suite.py

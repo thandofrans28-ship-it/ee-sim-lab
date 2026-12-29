@@ -324,3 +324,120 @@ def solve_heuristic_self_consumption_dispatch(
         "total_discharge_kwh": round(tot_dis, 2),
         "final_soc_kwh": round(soc, 4),
     }
+
+
+def solve_milp_optimal_dispatch(
+    pv_kw: Sequence[float],
+    load_kw: Sequence[float],
+    import_tariff_zar: Sequence[float],
+    cfg: LPDispatchConfig | None = None,
+) -> dict[str, Any]:
+    """Mixed-Integer Linear Program (HiGHS MILP) enforcing strict non-simultaneous charge/discharge.
+
+    Required under adverse negative electricity tariffs (c_imp[t] < 0) where an unguarded LP
+    exploits battery round-trip losses (1 - eta_ch*eta_dis) by charging and discharging
+    simultaneously to burn energy and collect negative-price payments!
+    Adds binary variables z[t] in {0, 1}: P_ch[t] <= P_max * z[t], P_dis[t] <= P_max * (1 - z[t]).
+    """
+    from scipy.optimize import Bounds, LinearConstraint, milp
+
+    cfg = cfg or LPDispatchConfig()
+    pv = np.asarray(pv_kw, dtype=float)
+    load = np.asarray(load_kw, dtype=float)
+    c_imp = np.asarray(import_tariff_zar, dtype=float)
+    T = len(pv)
+    dt = cfg.dt_hours
+    e_min = cfg.cap_kwh * cfg.soc_min_frac
+    e_max = cfg.cap_kwh * cfg.soc_max_frac
+    e_init = cfg.cap_kwh * cfg.soc_init_frac
+
+    # Decision vector x of length 6*T:
+    # [0..T-1]: P_imp, [T..2T-1]: P_exp, [2T..3T-1]: P_ch, [3T..4T-1]: P_dis, [4T..5T-1]: E[t], [5T..6T-1]: z[t] (binary)
+    n_vars = 6 * T
+    c = np.zeros(n_vars, dtype=float)
+    c[0:T] = c_imp * dt
+    c[T:2 * T] = -cfg.export_tariff_zar_per_kwh * dt
+    c[2 * T:3 * T] = (cfg.wear_cost_zar_per_kwh + 1e-6) * dt
+    c[3 * T:4 * T] = 1e-6 * dt
+
+    integrality = np.zeros(n_vars, dtype=int)
+    integrality[5 * T:6 * T] = 1  # binary z[t]
+
+    lb = np.concatenate([
+        np.zeros(T), np.zeros(T), np.zeros(T), np.zeros(T),
+        np.full(T, e_min), np.zeros(T),
+    ])
+    ub = np.concatenate([
+        np.full(T, np.inf), np.full(T, np.inf), np.full(T, cfg.p_max_kw), np.full(T, cfg.p_max_kw),
+        np.full(T, e_max), np.ones(T),
+    ])
+    if cfg.terminal_soc_gte_init:
+        lb[5 * T - 1] = e_init
+
+    # 2*T equality rows + 2*T inequality rows (P_ch - P_max*z <= 0; P_dis + P_max*z <= P_max)
+    rows: list[int] = []
+    cols: list[int] = []
+    vals: list[float] = []
+    c_lb = np.zeros(4 * T, dtype=float)
+    c_ub = np.zeros(4 * T, dtype=float)
+
+    for t in range(T):
+        # Power balance == load - pv
+        rows.extend([t, t, t, t])
+        cols.extend([t, T + t, 2 * T + t, 3 * T + t])
+        vals.extend([1.0, -1.0, -1.0, 1.0])
+        c_lb[t] = c_ub[t] = load[t] - pv[t]
+
+        # SOC dynamics == e_init (t=0) or 0
+        r = T + t
+        rows.extend([r, r, r])
+        cols.extend([4 * T + t, 2 * T + t, 3 * T + t])
+        vals.extend([1.0, -cfg.eta_ch * dt, dt / cfg.eta_dis])
+        if t == 0:
+            c_lb[r] = c_ub[r] = e_init
+        else:
+            rows.append(r)
+            cols.append(4 * T + (t - 1))
+            vals.append(-1.0)
+            c_lb[r] = c_ub[r] = 0.0
+
+        # P_ch[t] - P_max * z[t] <= 0
+        r_ch = 2 * T + t
+        rows.extend([r_ch, r_ch])
+        cols.extend([2 * T + t, 5 * T + t])
+        vals.extend([1.0, -cfg.p_max_kw])
+        c_lb[r_ch] = -np.inf
+        c_ub[r_ch] = 0.0
+
+        # P_dis[t] + P_max * z[t] <= P_max
+        r_dis = 3 * T + t
+        rows.extend([r_dis, r_dis])
+        cols.extend([3 * T + t, 5 * T + t])
+        vals.extend([1.0, cfg.p_max_kw])
+        c_lb[r_dis] = -np.inf
+        c_ub[r_dis] = cfg.p_max_kw
+
+    A = sparse.csc_matrix((vals, (rows, cols)), shape=(4 * T, n_vars))
+    res = milp(c=c, integrality=integrality, bounds=Bounds(lb, ub), constraints=LinearConstraint(A, c_lb, c_ub))
+    if not res.success:
+        raise RuntimeError(f"HiGHS MILP dispatch failed: {res.message}")
+
+    x = res.x
+    p_imp, p_exp, p_ch, p_dis, soc = x[0:T], x[T:2 * T], x[2 * T:3 * T], x[3 * T:4 * T], x[4 * T:5 * T]
+    max_power_err = float(np.max(np.abs((p_imp - p_exp - p_ch + p_dis) - (load - pv))))
+    max_simul = float(np.max(np.minimum(p_ch, p_dis)))
+    net_bill = float(np.sum((c_imp * p_imp - cfg.export_tariff_zar_per_kwh * p_exp) * dt))
+    wear_cost = float(np.sum(p_ch) * dt * cfg.wear_cost_zar_per_kwh)
+    return {
+        "status": "optimal_milp",
+        "solver": "scipy.optimize.milp (HiGHS)",
+        "hours": T,
+        "net_bill_zar": round(net_bill, 2),
+        "wear_cost_zar": round(wear_cost, 2),
+        "total_lifecycle_cost_zar": round(net_bill + wear_cost, 2),
+        "total_charge_kwh": round(float(np.sum(p_ch) * dt), 2),
+        "total_discharge_kwh": round(float(np.sum(p_dis) * dt), 2),
+        "final_soc_kwh": round(float(soc[-1]), 4),
+        "max_power_balance_err_kw": max_power_err,
+        "max_simultaneous_ch_dis_kw": max_simul,
+    }

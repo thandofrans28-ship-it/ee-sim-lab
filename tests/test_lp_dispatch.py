@@ -68,6 +68,29 @@ class TestLPDispatch(unittest.TestCase):
         # Adding wear cost must reduce or maintain battery charging throughput
         self.assertLessEqual(lp_wear["total_charge_kwh"], lp_free["total_charge_kwh"] + 1e-6)
 
+    def test_milp_blocks_simultaneous_charge_discharge_under_negative_tariffs(self):
+        from ee_sim_lab.lp_dispatch import (
+            LPDispatchConfig,
+            eskom_tou_import_tariffs,
+            solve_lp_optimal_dispatch,
+            solve_milp_optimal_dispatch,
+        )
+
+        t = np.arange(48)
+        hr = t % 24
+        pv = np.maximum(0.0, 5.0 * np.sin(np.pi * (hr - 6) / 12.0)) * ((hr >= 6) & (hr <= 18))
+        load = np.where((hr >= 18) & (hr <= 20), 3.5, 1.0)
+        tariffs = eskom_tou_import_tariffs(48)
+        tariffs[(hr >= 11) & (hr <= 14)] = -1.50
+        cfg = LPDispatchConfig(cap_kwh=10.0, p_max_kw=5.0, export_tariff_zar_per_kwh=0.0, terminal_soc_gte_init=False)
+
+        lp_res = solve_lp_optimal_dispatch(pv, load, tariffs, cfg)
+        milp_res = solve_milp_optimal_dispatch(pv, load, tariffs, cfg)
+        # Unguarded LP exploits negative prices via simultaneous ch/dis; MILP strictly prevents it!
+        self.assertGreater(lp_res["max_simultaneous_ch_dis_kw"], 0.1)
+        self.assertAlmostEqual(milp_res["max_simultaneous_ch_dis_kw"], 0.0, places=9)
+        self.assertLess(milp_res["max_power_balance_err_kw"], 1e-9)
+
 
 if __name__ == "__main__":
     unittest.main()
