@@ -1,0 +1,23 @@
+name: Operation Hyperion Wave 2 Suite
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/hyperion_wave2_remote_suite.py"
+      - ".github/workflows/hyperion-wave2-suite.yml"
+  workflow_dispatch:
+
+jobs:
+  hyperion-wave2:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install ee-sim-lab, SciPy, PyBaMM & GeoPandas
+        run: pip install --no-cache-dir -e . scipy pybamm geopandas shapely
+      - name: Run Combined Forecast+Wear MPC, PyBaMM SEI Cross-Validation & GeoPandas #2872
+        run: python scripts/hyperion_wave2_remote_suite.py

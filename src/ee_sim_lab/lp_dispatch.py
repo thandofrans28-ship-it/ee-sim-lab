@@ -200,6 +200,14 @@ def solve_rolling_horizon_mpc(
         if forecast_mode == "persistence_24h":
             pv_fc = np.array([pv_act[t - 24] if t >= 24 else pv_act[0] for t in range(t0, h_end)], dtype=float)
             ld_fc = np.array([ld_act[t - 24] if t >= 24 else ld_act[t] for t in range(t0, h_end)], dtype=float)
+        elif forecast_mode == "ma_7d":
+            # Strictly causal 7-day same-hour moving average (zero future leakage)
+            pv_fc_list = []
+            for t in range(t0, h_end):
+                hist = [pv_act[t - 24 * d] for d in range(1, 8) if t - 24 * d >= 0]
+                pv_fc_list.append(float(np.mean(hist)) if hist else float(pv_act[0]))
+            pv_fc = np.asarray(pv_fc_list, dtype=float)
+            ld_fc = np.array([ld_act[t - 24] if t >= 24 else ld_act[t] for t in range(t0, h_end)], dtype=float)
         elif forecast_mode == "perfect":
             pv_fc = pv_act[t0:h_end]
             ld_fc = ld_act[t0:h_end]
