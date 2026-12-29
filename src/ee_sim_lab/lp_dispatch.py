@@ -545,7 +545,10 @@ def _settle_realized_step(
         p_exp = 0.0
 
     step_bill = (c_imp_t * p_imp - c_exp_t * p_exp) * dt
-    return new_soc, p_imp, p_exp, p_ch, p_dis, p_curt, step_bill
+    # Track any grid-cap clipping explicitly so AC bus power conservation is never silently broken
+    unserved_kw = max(0.0, grid_net - p_imp) if grid_net > 0.0 else 0.0
+    excess_spill_kw = max(0.0, (-grid_net - p_curt) - p_exp) if grid_net < 0.0 else 0.0
+    return new_soc, p_imp, p_exp, p_ch, p_dis, p_curt, step_bill, unserved_kw, excess_spill_kw
 
 
 def solve_rolling_horizon_mpc(
@@ -560,6 +563,7 @@ def solve_rolling_horizon_mpc(
     pv_forecast_kw: Sequence[float] | None = None,
     load_forecast_kw: Sequence[float] | None = None,
     use_milp: bool | None = None,
+    _include_traces: bool = False,
 ) -> dict[str, Any]:
     """Chronological Rolling-Horizon Model Predictive Control (MPC) without future leakage.
 
@@ -569,6 +573,8 @@ def solve_rolling_horizon_mpc(
       `load_forecast_kw`; defaults to strictly causal `persistence_24h` load). For `horizon_hours > 24`,
       blocks beyond `t0 + 24` cycle within `pv_forecast_kw[t0 : t0 + 24]` so zero data `>= t0` leaks!
     - `use_milp=None` automatically invokes `solve_milp_optimal_dispatch` on any horizon with `c_imp < 0`.
+    - Enforces exact terminal-SoC parity (`E[T-1] >= e_init_global`) on the final horizon when
+      `cfg.terminal_soc_gte_init=True`, guaranteeing `perfect_24h_mpc >= perfect_lp`.
     """
     cfg = cfg or LPDispatchConfig()
     pv_act, ld_act, c_imp = _validate_series(pv_kw, load_kw, import_tariff_zar)
@@ -581,22 +587,32 @@ def solve_rolling_horizon_mpc(
     if forecast_mode == "custom":
         if pv_forecast_kw is None or len(pv_forecast_kw) != T:
             raise ValueError("forecast_mode='custom' requires pv_forecast_kw of equal length")
-        custom_pv = np.maximum(0.0, np.asarray(pv_forecast_kw, dtype=float))
+        raw_pv = np.asarray(pv_forecast_kw, dtype=float)
+        if not np.all(np.isfinite(raw_pv)):
+            raise ValueError("pv_forecast_kw must contain only finite values")
+        custom_pv = np.maximum(0.0, raw_pv)
         if load_forecast_kw is not None:
             if len(load_forecast_kw) != T:
                 raise ValueError("load_forecast_kw must match length of load_kw")
-            custom_ld = np.maximum(0.0, np.asarray(load_forecast_kw, dtype=float))
+            raw_ld = np.asarray(load_forecast_kw, dtype=float)
+            if not np.all(np.isfinite(raw_ld)):
+                raise ValueError("load_forecast_kw must contain only finite values")
+            custom_ld = np.maximum(0.0, raw_ld)
 
     dt = cfg.dt_hours
     w_ch, w_dis = cfg.wear_weights()
-    soc = min(cfg.cap_kwh * cfg.soc_max_frac, max(cfg.cap_kwh * cfg.soc_min_frac, cfg.cap_kwh * cfg.soc_init_frac))
+    e_init_global = min(cfg.cap_kwh * cfg.soc_max_frac, max(cfg.cap_kwh * cfg.soc_min_frac, cfg.cap_kwh * cfg.soc_init_frac))
+    soc = e_init_global
 
-    tot_imp = tot_exp = tot_ch = tot_dis = tot_curt = net_bill = 0.0
+    tot_imp = tot_exp = tot_ch = tot_dis = tot_curt = tot_unserved = tot_spill = net_bill = 0.0
     peak_imp = 0.0
     max_simul_ch_dis = 0.0
     max_simul_imp_exp = 0.0
     max_pb_err = 0.0
     fc_errs: list[float] = []
+    p_ch_exec: list[float] = []
+    p_dis_exec: list[float] = []
+    soc_exec: list[float] = []
 
     def _causal_same_hour_idx(t0_ref: int, t_fut: int, n_days: int = 1) -> list[int]:
         steps_back = ((t_fut - t0_ref) // 24) + 1
@@ -648,6 +664,8 @@ def solve_rolling_horizon_mpc(
         else:
             raise ValueError(f"Unsupported forecast_mode: {forecast_mode}")
 
+        # P2-MAJ-04 FIX: Enforce exact terminal_soc >= e_init_global parity on final horizon!
+        enforce_final_soc = bool(cfg.terminal_soc_gte_init and h_end == T)
         sub_cfg = LPDispatchConfig(
             cap_kwh=cfg.cap_kwh,
             soc_min_frac=cfg.soc_min_frac,
@@ -668,7 +686,12 @@ def solve_rolling_horizon_mpc(
         )
         c_slice = c_imp[t0:h_end]
         run_milp = bool(use_milp) if use_milp is not None else bool(np.any(c_slice < 0.0))
-        if run_milp:
+        if enforce_final_soc:
+            # Solve final horizon with explicit terminal lower bound >= e_init_global
+            plan = _solve_sub_with_terminal_floor(
+                pv_fc, ld_fc, c_slice, sub_cfg, e_terminal_min=e_init_global, use_milp=run_milp,
+            )
+        elif run_milp:
             plan = solve_milp_optimal_dispatch(pv_fc, ld_fc, c_slice, sub_cfg, _include_traces=True)
         else:
             plan = solve_lp_optimal_dispatch(pv_fc, ld_fc, c_slice, sub_cfg, _include_traces=True)
@@ -680,11 +703,11 @@ def solve_rolling_horizon_mpc(
         for k in range(exec_steps):
             t = t0 + k
             fc_errs.append(float(pv_fc[k] - pv_act[t]))
-            soc, p_imp, p_exp, p_ch, p_dis, p_curt, step_bill = _settle_realized_step(
+            soc, p_imp, p_exp, p_ch, p_dis, p_curt, step_bill, unserved_kw, spill_kw = _settle_realized_step(
                 float(pv_act[t]), float(ld_act[t]), float(c_imp[t]),
                 float(p_ch_plan[k]), float(p_dis_plan[k]), soc, cfg,
             )
-            pb_err = abs((p_imp - p_exp - p_ch + p_dis - p_curt) - (float(ld_act[t]) - float(pv_act[t])))
+            pb_err = abs((p_imp + unserved_kw - p_exp - spill_kw - p_ch + p_dis - p_curt) - (float(ld_act[t]) - float(pv_act[t])))
             max_pb_err = max(max_pb_err, pb_err)
             max_simul_ch_dis = max(max_simul_ch_dis, min(p_ch, p_dis))
             max_simul_imp_exp = max(max_simul_imp_exp, min(p_imp, p_exp))
@@ -694,12 +717,18 @@ def solve_rolling_horizon_mpc(
             tot_ch += p_ch * dt
             tot_dis += p_dis * dt
             tot_curt += p_curt * dt
+            tot_unserved += unserved_kw * dt
+            tot_spill += spill_kw * dt
             net_bill += step_bill
+            if _include_traces:
+                p_ch_exec.append(p_ch)
+                p_dis_exec.append(p_dis)
+                soc_exec.append(soc)
 
     demand_charge = peak_imp * cfg.demand_charge_zar_per_kw
     wear_cost_total = tot_ch * w_ch + tot_dis * w_dis
     errs_arr = np.asarray(fc_errs, dtype=float)
-    return {
+    out_mpc: dict[str, Any] = {
         "status": "mpc_realized",
         "solver": "rolling_horizon_mpc (HiGHS)",
         "forecast_mode": forecast_mode,
@@ -715,6 +744,8 @@ def solve_rolling_horizon_mpc(
         "total_import_kwh": round(tot_imp, 2),
         "total_export_kwh": round(tot_exp, 2),
         "total_curtailment_kwh": round(tot_curt, 2),
+        "total_unserved_load_kwh": round(tot_unserved, 4),
+        "total_excess_spill_kwh": round(tot_spill, 4),
         "total_charge_kwh": round(tot_ch, 2),
         "total_discharge_kwh": round(tot_dis, 2),
         "final_soc_kwh": round(soc, 4),
@@ -724,6 +755,98 @@ def solve_rolling_horizon_mpc(
         "pv_forecast_mae_kw": round(float(np.mean(np.abs(errs_arr))), 4),
         "pv_forecast_rmse_kw": round(float(np.sqrt(np.mean(errs_arr ** 2))), 4),
     }
+    if _include_traces:
+        out_mpc["p_ch_trace_kw"] = p_ch_exec
+        out_mpc["p_dis_trace_kw"] = p_dis_exec
+        out_mpc["soc_trace_kwh"] = soc_exec
+    return out_mpc
+
+
+def _solve_sub_with_terminal_floor(
+    pv_kw: np.ndarray,
+    load_kw: np.ndarray,
+    c_imp: np.ndarray,
+    cfg: LPDispatchConfig,
+    *,
+    e_terminal_min: float,
+    use_milp: bool,
+) -> dict[str, Any]:
+    """Solve horizon LP/MILP enforcing E[H-1] >= e_terminal_min (for global terminal-SoC parity)."""
+    T = len(pv_kw)
+    dt = cfg.dt_hours
+    e_min = cfg.cap_kwh * cfg.soc_min_frac
+    e_max = cfg.cap_kwh * cfg.soc_max_frac
+    e_init = min(e_max, max(e_min, cfg.cap_kwh * cfg.soc_init_frac))
+    # Cap terminal floor to physically reachable maximum from e_init in T steps
+    max_reach = min(e_max, e_init + T * cfg.p_max_kw * cfg.eta_ch * dt)
+    e_term = min(max_reach, max(e_min, e_terminal_min))
+    exp_cap = cfg.effective_export_cap_kw()
+    w_ch, w_dis = cfg.wear_weights()
+    c_exp = np.minimum(c_imp, cfg.export_tariff_zar_per_kwh)
+
+    n_vars = (7 if use_milp else 6) * T
+    c = np.zeros(n_vars, dtype=float)
+    c[0:T] = (c_imp + 1e-7) * dt
+    c[T:2 * T] = (-c_exp + 1e-7) * dt
+    c[2 * T:3 * T] = (w_ch + 1e-6) * dt
+    c[3 * T:4 * T] = (w_dis + 1e-6) * dt
+    c[5 * T:6 * T] = 1e-8 * dt
+
+    rows: list[int] = []
+    cols: list[int] = []
+    vals: list[float] = []
+    n_rows = (4 if use_milp else 2) * T
+    c_lb = np.zeros(n_rows, dtype=float)
+    c_ub = np.zeros(n_rows, dtype=float)
+    for t in range(T):
+        rows.extend([t, t, t, t, t])
+        cols.extend([t, T + t, 2 * T + t, 3 * T + t, 5 * T + t])
+        vals.extend([1.0, -1.0, -1.0, 1.0, -1.0])
+        c_lb[t] = c_ub[t] = float(load_kw[t] - pv_kw[t])
+        r = T + t
+        rows.extend([r, r, r])
+        cols.extend([4 * T + t, 2 * T + t, 3 * T + t])
+        vals.extend([1.0, -cfg.eta_ch * dt, dt / cfg.eta_dis])
+        if t == 0:
+            c_lb[r] = c_ub[r] = e_init
+        else:
+            rows.append(r)
+            cols.append(4 * T + (t - 1))
+            vals.append(-1.0)
+            c_lb[r] = c_ub[r] = 0.0
+        if use_milp:
+            r_ch = 2 * T + t
+            rows.extend([r_ch, r_ch])
+            cols.extend([2 * T + t, 6 * T + t])
+            vals.extend([1.0, -cfg.p_max_kw])
+            c_lb[r_ch], c_ub[r_ch] = -np.inf, 0.0
+            r_dis = 3 * T + t
+            rows.extend([r_dis, r_dis])
+            cols.extend([3 * T + t, 6 * T + t])
+            vals.extend([1.0, cfg.p_max_kw])
+            c_lb[r_dis], c_ub[r_dis] = -np.inf, cfg.p_max_kw
+
+    curt_ub = pv_kw.copy() if cfg.allow_pv_curtailment else np.zeros(T, dtype=float)
+    lb_parts = [np.zeros(T), np.zeros(T), np.zeros(T), np.zeros(T), np.full(T, e_min), np.zeros(T)]
+    ub_parts = [np.full(T, cfg.grid_max_kw), np.full(T, exp_cap), np.full(T, cfg.p_max_kw), np.full(T, cfg.p_max_kw), np.full(T, e_max), curt_ub]
+    if use_milp:
+        lb_parts.append(np.zeros(T))
+        ub_parts.append(np.ones(T))
+    lb = np.concatenate(lb_parts)
+    ub = np.concatenate(ub_parts)
+    lb[5 * T - 1] = e_term
+
+    A = sparse.csc_matrix((vals, (rows, cols)), shape=(n_rows, n_vars))
+    if use_milp:
+        integ = np.zeros(n_vars, dtype=int)
+        integ[6 * T:7 * T] = 1
+        res = milp(c=c, integrality=integ, bounds=Bounds(lb, ub), constraints=LinearConstraint(A, c_lb, c_ub))
+    else:
+        res = linprog(c, A_eq=A, b_eq=c_lb, bounds=list(zip(lb, ub)), method="highs")
+    if not res.success:
+        raise RuntimeError(f"Terminal-floor MPC subproblem failed: {res.message}")
+    x = res.x
+    return {"p_ch_trace_kw": np.maximum(0.0, x[2 * T:3 * T]).tolist(), "p_dis_trace_kw": np.maximum(0.0, x[3 * T:4 * T]).tolist()}
 
 
 def _solve_two_stage_stochastic_block(
@@ -734,6 +857,8 @@ def _solve_two_stage_stochastic_block(
     soc_init_kwh: float,
     step_hours: int,
     cfg: LPDispatchConfig,
+    *,
+    e_terminal_min: float | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Two-stage scenario LP over [0..H-1] with non-anticipative first-stage battery control on [0..step-1]."""
     S = len(pv_scenarios)
@@ -745,6 +870,10 @@ def _solve_two_stage_stochastic_block(
     w_ch, w_dis = cfg.wear_weights()
     c_exp = np.minimum(c_imp, cfg.export_tariff_zar_per_kwh)
     k_lock = min(step_hours, H)
+    e_term = None
+    if e_terminal_min is not None:
+        max_reach = min(e_max, soc_init_kwh + H * cfg.p_max_kw * cfg.eta_ch * dt)
+        e_term = min(max_reach, max(e_min, e_terminal_min))
 
     # Variables: per scenario s in 0..S-1, block of 6*H variables:
     # (P_imp, P_exp, P_ch, P_dis, E, P_curt)
@@ -773,7 +902,10 @@ def _solve_two_stage_stochastic_block(
         bounds.extend([(0.0, exp_cap)] * H)
         bounds.extend([(0.0, cfg.p_max_kw)] * H)
         bounds.extend([(0.0, cfg.p_max_kw)] * H)
-        bounds.extend([(e_min, e_max)] * H)
+        soc_b = [(e_min, e_max)] * H
+        if e_term is not None:
+            soc_b[-1] = (e_term, e_max)
+        bounds.extend(soc_b)
         bounds.extend([(0.0, float(pv_s[t])) if cfg.allow_pv_curtailment else (0.0, 0.0) for t in range(H)])
 
         for t in range(H):
@@ -842,24 +974,31 @@ def solve_stochastic_scenario_mpc(
     cfg = cfg or LPDispatchConfig()
     pv_act, ld_act, c_imp = _validate_series(pv_kw, load_kw, import_tariff_zar)
     T = len(pv_act)
-    p10 = np.maximum(0.0, np.asarray(pv_lo_kw, dtype=float))
-    p50 = np.maximum(0.0, np.asarray(pv_mid_kw, dtype=float))
-    p90 = np.maximum(0.0, np.asarray(pv_hi_kw, dtype=float))
+    p10 = np.asarray(pv_lo_kw, dtype=float)
+    p50 = np.asarray(pv_mid_kw, dtype=float)
+    p90 = np.asarray(pv_hi_kw, dtype=float)
     if not (len(p10) == len(p50) == len(p90) == T):
         raise ValueError("pv_lo_kw, pv_mid_kw, pv_hi_kw must match length of pv_kw")
+    if not (np.all(np.isfinite(p10)) and np.all(np.isfinite(p50)) and np.all(np.isfinite(p90))):
+        raise ValueError("pv_lo_kw, pv_mid_kw, pv_hi_kw must contain only finite values")
+    p10, p50, p90 = np.maximum(0.0, p10), np.maximum(0.0, p50), np.maximum(0.0, p90)
     if abs(sum(scenario_weights) - 1.0) > 1e-6 or any(w < 0.0 for w in scenario_weights):
         raise ValueError("scenario_weights must be non-negative and sum to 1.0")
     custom_ld = None
     if load_forecast_kw is not None:
         if len(load_forecast_kw) != T:
             raise ValueError("load_forecast_kw must match length of load_kw")
-        custom_ld = np.maximum(0.0, np.asarray(load_forecast_kw, dtype=float))
+        raw_ld = np.asarray(load_forecast_kw, dtype=float)
+        if not np.all(np.isfinite(raw_ld)):
+            raise ValueError("load_forecast_kw must contain only finite values")
+        custom_ld = np.maximum(0.0, raw_ld)
 
     dt = cfg.dt_hours
     w_ch, w_dis = cfg.wear_weights()
-    soc = min(cfg.cap_kwh * cfg.soc_max_frac, max(cfg.cap_kwh * cfg.soc_min_frac, cfg.cap_kwh * cfg.soc_init_frac))
+    e_init_global = min(cfg.cap_kwh * cfg.soc_max_frac, max(cfg.cap_kwh * cfg.soc_min_frac, cfg.cap_kwh * cfg.soc_init_frac))
+    soc = e_init_global
 
-    tot_imp = tot_exp = tot_ch = tot_dis = tot_curt = net_bill = 0.0
+    tot_imp = tot_exp = tot_ch = tot_dis = tot_curt = tot_unserved = tot_spill = net_bill = 0.0
     peak_imp = max_simul_ch_dis = max_simul_imp_exp = max_pb_err = 0.0
 
     for t0 in range(0, T, step_hours):
@@ -880,17 +1019,18 @@ def solve_stochastic_scenario_mpc(
                 dtype=float,
             )
 
+        term_floor = e_init_global if (cfg.terminal_soc_gte_init and h_end == T) else None
         p_ch_plan, p_dis_plan = _solve_two_stage_stochastic_block(
-            scens, scenario_weights, ld_fc, c_imp[t0:h_end], soc, step_hours, cfg,
+            scens, scenario_weights, ld_fc, c_imp[t0:h_end], soc, step_hours, cfg, e_terminal_min=term_floor,
         )
         exec_steps = min(step_hours, h_len)
         for k in range(exec_steps):
             t = t0 + k
-            soc, p_imp, p_exp, p_ch, p_dis, p_curt, step_bill = _settle_realized_step(
+            soc, p_imp, p_exp, p_ch, p_dis, p_curt, step_bill, unserved_kw, spill_kw = _settle_realized_step(
                 float(pv_act[t]), float(ld_act[t]), float(c_imp[t]),
                 float(p_ch_plan[k]), float(p_dis_plan[k]), soc, cfg,
             )
-            pb_err = abs((p_imp - p_exp - p_ch + p_dis - p_curt) - (float(ld_act[t]) - float(pv_act[t])))
+            pb_err = abs((p_imp + unserved_kw - p_exp - spill_kw - p_ch + p_dis - p_curt) - (float(ld_act[t]) - float(pv_act[t])))
             max_pb_err = max(max_pb_err, pb_err)
             max_simul_ch_dis = max(max_simul_ch_dis, min(p_ch, p_dis))
             max_simul_imp_exp = max(max_simul_imp_exp, min(p_imp, p_exp))
@@ -900,6 +1040,8 @@ def solve_stochastic_scenario_mpc(
             tot_ch += p_ch * dt
             tot_dis += p_dis * dt
             tot_curt += p_curt * dt
+            tot_unserved += unserved_kw * dt
+            tot_spill += spill_kw * dt
             net_bill += step_bill
 
     demand_charge = peak_imp * cfg.demand_charge_zar_per_kw
@@ -948,10 +1090,10 @@ def solve_heuristic_self_consumption_dispatch(
         net = float(pv[t] - load[t])
         p_ch_cmd = net if net >= 0.0 else 0.0
         p_dis_cmd = -net if net < 0.0 else 0.0
-        soc, p_imp, p_exp, p_ch, p_dis, p_curt, step_bill = _settle_realized_step(
+        soc, p_imp, p_exp, p_ch, p_dis, p_curt, step_bill, unserved_kw, spill_kw = _settle_realized_step(
             float(pv[t]), float(load[t]), float(c_imp[t]), p_ch_cmd, p_dis_cmd, soc, cfg,
         )
-        max_pb_err = max(max_pb_err, abs((p_imp - p_exp - p_ch + p_dis - p_curt) - (float(load[t]) - float(pv[t]))))
+        max_pb_err = max(max_pb_err, abs((p_imp + unserved_kw - p_exp - spill_kw - p_ch + p_dis - p_curt) - (float(load[t]) - float(pv[t]))))
         peak_imp = max(peak_imp, p_imp)
         tot_imp += p_imp * dt
         tot_exp += p_exp * dt
@@ -1021,10 +1163,10 @@ def solve_rule_based_tou_dispatch(
             p_ch_cmd = max(0.0, net)
             p_dis_cmd = 0.0
 
-        soc, p_imp, p_exp, p_ch, p_dis, p_curt, step_bill = _settle_realized_step(
+        soc, p_imp, p_exp, p_ch, p_dis, p_curt, step_bill, unserved_kw, spill_kw = _settle_realized_step(
             float(pv[t]), float(load[t]), rate, p_ch_cmd, p_dis_cmd, soc, cfg,
         )
-        max_pb_err = max(max_pb_err, abs((p_imp - p_exp - p_ch + p_dis - p_curt) - (float(load[t]) - float(pv[t]))))
+        max_pb_err = max(max_pb_err, abs((p_imp + unserved_kw - p_exp - spill_kw - p_ch + p_dis - p_curt) - (float(load[t]) - float(pv[t]))))
         peak_imp = max(peak_imp, p_imp)
         tot_imp += p_imp * dt
         tot_exp += p_exp * dt

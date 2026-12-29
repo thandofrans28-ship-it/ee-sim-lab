@@ -164,33 +164,13 @@
   </main>
 
   <script>
-    const CITIES = {
-      "Johannesburg": { bestR: "walk_forward_ridge", bestM: "ewma_a035", cov: 80.3, bias: -0.0134, rmse: { "SVD Ridge": 0.4840, "EWMA (0.35)": 0.5001, "GBR (Trees)": 0.5139, "Persistence 24h": 0.5921 } },
-      "Pretoria":     { bestR: "walk_forward_ridge", bestM: "ewma_a035", cov: 79.7, bias: -0.0092, rmse: { "SVD Ridge": 0.4709, "EWMA (0.35)": 0.4881, "GBR (Trees)": 0.5361, "Persistence 24h": 0.5810 } },
-      "Cape Town":    { bestR: "walk_forward_ridge", bestM: "quantile_p50", cov: 78.2, bias: -0.0013, rmse: { "SVD Ridge": 0.4747, "GBR (Trees)": 0.5002, "EWMA (0.35)": 0.5069, "Persistence 24h": 0.6012 } },
-      "Durban":       { bestR: "walk_forward_ridge", bestM: "walk_forward_ridge", cov: 79.3, bias: 0.0143, rmse: { "SVD Ridge": 0.5920, "GBR (Trees)": 0.6184, "EWMA (0.35)": 0.6340, "Persistence 24h": 0.7280 } },
-      "East London":  { bestR: "walk_forward_ridge", bestM: "walk_forward_ridge", cov: 79.7, bias: 0.0044, rmse: { "SVD Ridge": 0.6180, "GBR (Trees)": 0.6405, "EWMA (0.35)": 0.6615, "Persistence 24h": 0.7520 } },
-      "Gqeberha":     { bestR: "walk_forward_ridge", bestM: "walk_forward_ridge", cov: 79.7, bias: -0.0092, rmse: { "SVD Ridge": 0.5231, "GBR (Trees)": 0.5529, "EWMA (0.35)": 0.5565, "Persistence 24h": 0.6480 } },
-      "Bloemfontein": { bestR: "walk_forward_ridge", bestM: "ewma_a035", cov: 79.9, bias: -0.0087, rmse: { "SVD Ridge": 0.4491, "EWMA (0.35)": 0.4703, "GBR (Trees)": 0.4820, "Persistence 24h": 0.5490 } },
-      "Kimberley":    { bestR: "walk_forward_ridge", bestM: "walk_forward_ridge", cov: 80.4, bias: -0.0070, rmse: { "SVD Ridge": 0.4222, "EWMA (0.35)": 0.4452, "GBR (Trees)": 0.4621, "Persistence 24h": 0.5180 } },
-      "Polokwane":    { bestR: "walk_forward_ridge", bestM: "ewma_a035", cov: 80.4, bias: -0.0066, rmse: { "SVD Ridge": 0.4591, "EWMA (0.35)": 0.4825, "GBR (Trees)": 0.4833, "Persistence 24h": 0.5620 } },
-      "Mbombela":     { bestR: "walk_forward_ridge", bestM: "walk_forward_ridge", cov: 80.0, bias: 0.0046, rmse: { "SVD Ridge": 0.5781, "GBR (Trees)": 0.6080, "EWMA (0.35)": 0.6180, "Persistence 24h": 0.7010 } }
-    };
-    const MPC = {
-      "Johannesburg": { greedy: 7173.02, stoch: 5954.60, rule: 5687.85, lp: 4996.51, note: "RMSE-vs-Economics Inversion confirmed: Ridge won RMSE (0.4244 kW), yet GBR (R5,958) & Two-Stage Stochastic MPC (R5,955) achieved lower realized cost. Rule-Based TOU (R5,688) beat point-forecast MPC by pre-charging before R7.10/kWh winter peaks." },
-      "Cape Town":    { greedy: 8719.34, stoch: 6502.05, rule: 6160.41, lp: 5535.89, note: "RMSE-vs-Economics Inversion confirmed: GBR won RMSE, yet Ridge (R6,558) beat GBR in deterministic MPC, and Two-Stage Stochastic MPC (R6,502) beat ALL 8 deterministic MPCs by R56/yr." },
-      "Durban":       { greedy: 7796.51, stoch: 7079.53, rule: 6586.45, lp: 5886.76, note: "High subtropical cloud variability (GBR RMSE 0.5638 kW) compresses MPC perfect-LP capture to 38.8%, demonstrating why Rule-Based TOU off-peak hedging (R6,586) is critical under high forecast uncertainty." }
-    };
-    const SW = {
-      "5_0":   { g: 7152.40, l: 5031.39, ch: 2434 }, "5_0.8":  { g: 8396.80, l: 6802.54, ch: 2173 }, "5_1.6":  { g: 9641.20, l: 8194.66, ch: 1527 },
-      "10_0":  { g: 4693.25, l: 2085.21, ch: 4225 }, "10_0.8": { g: 7173.02, l: 4996.51, ch: 3365 }, "10_1.6": { g: 9652.80, l: 7025.92, ch: 2352 },
-      "20_0":  { g: 3114.83, l: 547.40,  ch: 6423 }, "20_0.8": { g: 7842.58, l: 4497.88, ch: 4361 }, "20_1.6": { g: 12570.34, l: 6887.72, ch: 2461 }
-    };
-    const PB = {
-      "15": { sei: "0.0693%", coup: "0.3115%", lli: "0.7263%", lam: "0.0853%" },
-      "25": { sei: "0.1014%", coup: "0.3098%", lli: "0.5912%", lam: "0.0376%" },
-      "40": { sei: "0.1664%", coup: "0.3961%", lli: "0.5455%", lam: "0.0121%" }
-    };
+    // BEGIN_AUTO_SYNC_DATA
+    const CITIES = {"Johannesburg": {"bestR": "walk_forward_ridge", "bestM": "ewma_a035", "cov": 80.28, "bias": -0.0134, "rmse": {"SVD Ridge": 0.484, "EWMA (0.35)": 0.5001, "GBR (Trees)": 0.5139, "Persistence 24h": 0.5921}}, "Pretoria": {"bestR": "walk_forward_ridge", "bestM": "ewma_a035", "cov": 79.71, "bias": -0.0092, "rmse": {"SVD Ridge": 0.4709, "EWMA (0.35)": 0.4881, "GBR (Trees)": 0.5361, "Persistence 24h": 0.5756}}, "Cape Town": {"bestR": "walk_forward_ridge", "bestM": "walk_forward_quantile_p50", "cov": 78.24, "bias": -0.0013, "rmse": {"SVD Ridge": 0.4747, "EWMA (0.35)": 0.5069, "GBR (Trees)": 0.5002, "Persistence 24h": 0.6204}}, "Durban": {"bestR": "walk_forward_ridge", "bestM": "walk_forward_ridge", "cov": 79.26, "bias": 0.0143, "rmse": {"SVD Ridge": 0.592, "EWMA (0.35)": 0.634, "GBR (Trees)": 0.6184, "Persistence 24h": 0.7462}}, "East London": {"bestR": "walk_forward_ridge", "bestM": "walk_forward_ridge", "cov": 79.73, "bias": 0.0044, "rmse": {"SVD Ridge": 0.618, "EWMA (0.35)": 0.6615, "GBR (Trees)": 0.6405, "Persistence 24h": 0.7642}}, "Gqeberha": {"bestR": "walk_forward_ridge", "bestM": "walk_forward_ridge", "cov": 79.74, "bias": -0.0092, "rmse": {"SVD Ridge": 0.5231, "EWMA (0.35)": 0.5565, "GBR (Trees)": 0.5529, "Persistence 24h": 0.6636}}, "Bloemfontein": {"bestR": "walk_forward_ridge", "bestM": "ewma_a035", "cov": 79.92, "bias": -0.0087, "rmse": {"SVD Ridge": 0.4491, "EWMA (0.35)": 0.4703, "GBR (Trees)": 0.482, "Persistence 24h": 0.5671}}, "Kimberley": {"bestR": "walk_forward_ridge", "bestM": "walk_forward_ridge", "cov": 80.36, "bias": -0.007, "rmse": {"SVD Ridge": 0.4222, "EWMA (0.35)": 0.4452, "GBR (Trees)": 0.4621, "Persistence 24h": 0.5317}}, "Polokwane": {"bestR": "walk_forward_ridge", "bestM": "ewma_a035", "cov": 80.41, "bias": -0.0066, "rmse": {"SVD Ridge": 0.4591, "EWMA (0.35)": 0.4825, "GBR (Trees)": 0.4833, "Persistence 24h": 0.5494}}, "Mbombela": {"bestR": "walk_forward_ridge", "bestM": "walk_forward_ridge", "cov": 80.02, "bias": 0.0046, "rmse": {"SVD Ridge": 0.5781, "EWMA (0.35)": 0.618, "GBR (Trees)": 0.608, "Persistence 24h": 0.7024}}};
+    const MPC = {"Johannesburg": {"greedy": 7173.02, "stoch": 5954.6, "rule": 5687.85, "lp": 4996.51, "note": "Rule-Based TOU (R5,687.85) beat all forecast MPCs in Johannesburg. Best deterministic MPC: walk_forward_gbr (R5,957.92); Two-Stage Stochastic MPC: R5,954.60; RMSE-vs-Economics Inversion: YES."}, "Cape Town": {"greedy": 8719.34, "stoch": 6502.05, "rule": 6160.41, "lp": 5535.89, "note": "Rule-Based TOU (R6,160.41) beat all forecast MPCs in Cape Town. Best deterministic MPC: walk_forward_ridge (R6,558.01); Two-Stage Stochastic MPC: R6,502.05; RMSE-vs-Economics Inversion: YES."}, "Durban": {"greedy": 7796.51, "stoch": 7079.53, "rule": 6586.45, "lp": 5886.76, "note": "Rule-Based TOU (R6,586.45) beat all forecast MPCs in Durban. Best deterministic MPC: walk_forward_gbr (R7,055.18); Two-Stage Stochastic MPC: R7,079.53; RMSE-vs-Economics Inversion: No."}};
+    const SW = {"5_0": {"g": 7152.4, "l": 5031.39, "ch": 2434}, "5_0.8": {"g": 8396.8, "l": 6802.54, "ch": 2173}, "5_1.6": {"g": 9641.2, "l": 8194.66, "ch": 1527}, "10_0": {"g": 4693.25, "l": 2085.21, "ch": 4225}, "10_0.8": {"g": 7173.02, "l": 4996.51, "ch": 3365}, "10_1.6": {"g": 9652.8, "l": 7025.92, "ch": 2352}, "20_0": {"g": 3114.83, "l": 547.4, "ch": 6423}, "20_0.8": {"g": 7842.58, "l": 4497.88, "ch": 4361}, "20_1.6": {"g": 12570.34, "l": 6887.72, "ch": 2461}};
+    const PB = {"15": {"sei": "0.0693%", "coup": "0.3115%", "lli": "0.7263%", "lam": "0.0853%"}, "25": {"sei": "0.1014%", "coup": "0.3098%", "lli": "0.5912%", "lam": "0.0376%"}, "40": {"sei": "0.1664%", "coup": "0.3961%", "lli": "0.5455%", "lam": "0.0121%"}};
+    const IEEE33 = {"0.5": {"vmin": 0.9583, "loss": 47.1}, "0.6": {"vmin": 0.9495, "loss": 68.7}, "0.7": {"vmin": 0.9407, "loss": 94.9}, "0.8": {"vmin": 0.9316, "loss": 125.8}, "0.9": {"vmin": 0.9224, "loss": 161.6}, "1.0": {"vmin": 0.9131, "loss": 202.7}, "1.1": {"vmin": 0.9036, "loss": 249.2}, "1.2": {"vmin": 0.8938, "loss": 301.5}, "1.3": {"vmin": 0.8839, "loss": 359.8}, "1.4": {"vmin": 0.8738, "loss": 424.7}, "1.5": {"vmin": 0.8634, "loss": 496.4}, "1.6": {"vmin": 0.8528, "loss": 575.4}, "1.7": {"vmin": 0.842, "loss": 662.2}, "1.8": {"vmin": 0.8308, "loss": 757.4}, "1.9": {"vmin": 0.8194, "loss": 861.7}, "2.0": {"vmin": 0.8076, "loss": 975.7}, "2.1": {"vmin": 0.7955, "loss": 1100.4}, "2.2": {"vmin": 0.7829, "loss": 1236.7}, "2.3": {"vmin": 0.7699, "loss": 1385.7}, "2.4": {"vmin": 0.7564, "loss": 1549.0}, "2.5": {"vmin": 0.7424, "loss": 1728.1}, "2.6": {"vmin": 0.7277, "loss": 1925.1}, "2.7": {"vmin": 0.7123, "loss": 2142.5}, "2.8": {"vmin": 0.6961, "loss": 2383.6}, "2.9": {"vmin": 0.6788, "loss": 2652.7}, "3.0": {"vmin": 0.6603, "loss": 2955.5}, "3.1": {"vmin": 0.6403, "loss": 3300.2}, "3.2": {"vmin": 0.6182, "loss": 3699.1}, "3.3": {"vmin": 0.5934, "loss": 4172.4}, "3.4": {"vmin": 0.5643, "loss": 4757.7}, "3.5": {"vmin": 0.5275, "loss": 5543.9}, "3.6": {"vmin": 0.4667, "loss": 6941.2}};
+    // END_AUTO_SYNC_DATA
 
     const tabs = document.querySelectorAll('.tab');
     tabs.forEach(btn => btn.addEventListener('click', () => {
@@ -245,13 +225,11 @@
     const ls = document.getElementById('loadScale');
     function renderI33() {
       const k = parseFloat(ls.value);
+      const key = k.toFixed(1);
       document.getElementById('loadScaleVal').textContent = k.toFixed(2) + '×';
-      // Smooth calibrated nose-curve interpolation anchored at (0.5->0.958, 1.0->0.9131, 3.62->0.4246)
-      const ratio = Math.min(0.999, k / 3.6221);
-      const vmin = 0.4246 + (1.0 - 0.4246) * Math.sqrt(1.0 - Math.pow(ratio, 1.45));
-      const loss = 202.677 * k * k / Math.max(0.25, vmin * vmin) * (0.9131 * 0.9131);
-      document.getElementById('i33Vmin').textContent = vmin.toFixed(4) + ' pu';
-      document.getElementById('i33Loss').textContent = loss.toFixed(1) + ' kW';
+      const pt = IEEE33[key] || IEEE33["1.0"];
+      document.getElementById('i33Vmin').textContent = pt.vmin.toFixed(4) + ' pu';
+      document.getElementById('i33Loss').textContent = pt.loss.toFixed(1) + ' kW';
     }
     ls.addEventListener('input', renderI33);
     renderI33();

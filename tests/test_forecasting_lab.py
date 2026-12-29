@@ -37,6 +37,24 @@ class TestForecastingLab(unittest.TestCase):
         self.assertFalse(
             verify_no_future_leakage(lambda arr: np.concatenate(([0.0], arr[:-1])), self.y, 24 * 45, min_lead_hours=24)
         )
+        # P2-MOD-01: Short series must raise ValueError instead of returning vacuous True; late leak caught!
+        with self.assertRaises(ValueError):
+            verify_no_future_leakage_multi_probe(lambda arr: arr.copy(), self.y[:20], min_lead_hours=24)
+        def late_leaker(arr):
+            out = forecast_persistence_24h(arr)
+            if len(arr) > 24 * 60:
+                out[24 * 60:] = arr[24 * 60:]
+            return out
+        self.assertFalse(verify_no_future_leakage_multi_probe(late_leaker, self.y, min_lead_hours=24))
+
+    def test_dm_and_ridge_input_validation(self):
+        # P2-MOD-03: DM rejects mismatched lengths; Ridge rejects NaN cleanly with ValueError
+        with self.assertRaises(ValueError):
+            diebold_mariano_test([1.0, 2.0], [1.0], [1.0, 2.0])
+        y_nan = self.y.copy()
+        y_nan[100] = float("nan")
+        with self.assertRaises(ValueError):
+            forecast_walk_forward_ridge(y_nan)
 
     def test_zero_future_leakage_multi_probe_across_all_causal_forecasters(self):
         probes = (24 * 30 + 1, 24 * 37 + 5, 24 * 44 + 13, 24 * 55 + 19)

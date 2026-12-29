@@ -158,6 +158,7 @@ def forecast_walk_forward_ridge(
     *,
     warmup_hours: int = 24 * 30,
     refit_every_hours: int = 24 * 7,
+    rolling_window_hours: int = 24 * 90,
     l2_lambda: float = 10.0,
     apply_night_mask: bool = True,
 ) -> np.ndarray:
@@ -166,14 +167,16 @@ def forecast_walk_forward_ridge(
     Division 24 Fixes:
     - CRIT-01: Fits strictly on targets up to `t0 - 24` so zero sub-24h target leakage occurs.
     - MAJ-04: Applies strictly causal 30-day same-hour night mask to eliminate positive nighttime bias.
-    - MOD-03: Validates warmup_hours >= 24, l2_lambda >= 0, and solves augmented system via SVD `lstsq`
-      so degenerate/collinear slices never raise `LinAlgError`.
+    - MOD-03 / P2-MOD-03: Validates warmup_hours >= 24, l2_lambda >= 0, finiteness of `y`, and uses SVD `lstsq`.
+    - P2-MAJ-05: Uses a true sliding rolling window `max(168, end_fit - rolling_window_hours)` (not pinned at 168!).
     """
     y = np.asarray(y, dtype=float)
+    if not np.all(np.isfinite(y)):
+        raise ValueError("y must contain only finite values (no NaN or Inf)")
     if warmup_hours < 24:
         raise ValueError("warmup_hours must be >= 24")
-    if refit_every_hours < 1:
-        raise ValueError("refit_every_hours must be >= 1")
+    if refit_every_hours < 1 or rolling_window_hours < 24:
+        raise ValueError("refit_every_hours must be >= 1 and rolling_window_hours >= 24")
     if l2_lambda < 0.0:
         raise ValueError("l2_lambda must be >= 0")
 
@@ -192,16 +195,14 @@ def forecast_walk_forward_ridge(
     zero_pad = np.zeros(n_feat - 1, dtype=float)
 
     for t0 in range(warmup_hours, T, refit_every_hours):
-        # Strictly causal training cutoff: end_fit <= t0 - 24 (24h purge gap!)
         end_fit = t0 - 24
-        start_fit = min(168, max(0, end_fit - 24 * 14))
-        if end_fit - start_fit < n_feat + 12:
-            start_fit = 0
+        # P2-MAJ-05 FIX: True rolling window skipping initial 7-day lag warmup when history allows
+        base_floor = 168 if end_fit >= 168 + n_feat + 24 else 0
+        start_fit = max(base_floor, end_fit - rolling_window_hours)
         if end_fit - start_fit < 24:
             continue
         X_tr = X_all[start_fit:end_fit]
         y_tr = y[start_fit:end_fit]
-        # Augmented least squares solved via SVD (numerically stable even for small l2_lambda)
         A_aug = np.vstack([X_tr, reg_block])
         b_aug = np.concatenate([y_tr, zero_pad])
         w, *_ = np.linalg.lstsq(A_aug, b_aug, rcond=None)
@@ -218,6 +219,7 @@ def forecast_walk_forward_gbr(
     *,
     warmup_hours: int = 24 * 30,
     refit_every_hours: int = 24 * 30,
+    rolling_window_hours: int = 24 * 120,
     max_iter: int = 60,
     max_depth: int = 4,
     seed: int = 42,
@@ -226,17 +228,20 @@ def forecast_walk_forward_gbr(
     from sklearn.ensemble import HistGradientBoostingRegressor
 
     y = np.asarray(y, dtype=float)
+    if not np.all(np.isfinite(y)):
+        raise ValueError("y must contain only finite values")
     T = len(y)
     out = forecast_ma_7d(y).copy()
     if T <= warmup_hours + 24:
         return out
 
-    X_all = _causal_feature_matrix(y)[:, 1:]  # trees do not need constant intercept col
+    X_all = _causal_feature_matrix(y)[:, 1:]
     night_mask = _causal_night_mask(y)
 
     for t0 in range(warmup_hours, T, refit_every_hours):
         end_fit = t0 - 24
-        start_fit = min(168, max(0, end_fit - 24 * 30))
+        base_floor = 168 if end_fit >= 168 + 72 else 0
+        start_fit = max(base_floor, end_fit - rolling_window_hours)
         if end_fit - start_fit < 48:
             continue
         model = HistGradientBoostingRegressor(
@@ -260,6 +265,7 @@ def forecast_walk_forward_quantile_gbr(
     *,
     warmup_hours: int = 24 * 30,
     refit_every_hours: int = 24 * 30,
+    rolling_window_hours: int = 24 * 120,
     max_iter: int = 60,
     max_depth: int = 4,
     seed: int = 42,
@@ -268,6 +274,8 @@ def forecast_walk_forward_quantile_gbr(
     from sklearn.ensemble import HistGradientBoostingRegressor
 
     y = np.asarray(y, dtype=float)
+    if not np.all(np.isfinite(y)):
+        raise ValueError("y must contain only finite values")
     T = len(y)
     base = forecast_ma_7d(y).copy()
     p10 = np.maximum(0.0, base * 0.7)
@@ -281,7 +289,8 @@ def forecast_walk_forward_quantile_gbr(
 
     for t0 in range(warmup_hours, T, refit_every_hours):
         end_fit = t0 - 24
-        start_fit = min(168, max(0, end_fit - 24 * 30))
+        base_floor = 168 if end_fit >= 168 + 72 else 0
+        start_fit = max(base_floor, end_fit - rolling_window_hours)
         if end_fit - start_fit < 48:
             continue
         t1 = min(T, t0 + refit_every_hours)
@@ -302,10 +311,41 @@ def forecast_walk_forward_quantile_gbr(
             pr = np.maximum(0.0, m.predict(X_te))
             pr[night_mask[t0:t1]] = 0.0
             qs.append(pr)
-        # Rearrangement guarantees monotone non-crossing P10 <= P50 <= P90
         stacked = np.sort(np.vstack(qs), axis=0)
         p10[t0:t1], p50[t0:t1], p90[t0:t1] = stacked[0], stacked[1], stacked[2]
     return p10, p50, p90
+
+
+def conformalized_quantile_intervals(
+    y_true: np.ndarray,
+    q_lo: np.ndarray,
+    q_hi: np.ndarray,
+    *,
+    lookback_days: int = 30,
+    alpha: float = 0.20,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Romano et al. (2019) Hour-Conditioned Conformalized Quantile Regression (CQR) (P2-MOD-04 FIX).
+
+    Computes signed nonconformity scores `s_t = max(q_lo[t] - y_true[t], y_true[t] - q_hi[t])`
+    strictly on past same-hour observations (`<= t - 48`), applies exact Angelopoulos-Bates order
+    statistic, and shifts `[q_lo - q_adj, q_hi + q_adj]` to restore calibrated 80% daytime coverage.
+    """
+    yt = np.asarray(y_true, dtype=float)
+    ql = np.asarray(q_lo, dtype=float)
+    qh = np.asarray(q_hi, dtype=float)
+    T = len(yt)
+    scores = np.maximum(ql - yt, yt - qh)
+    lo_out = np.zeros(T, dtype=float)
+    hi_out = np.zeros(T, dtype=float)
+    for t in range(T):
+        idx = [t - 24 * d for d in range(2, lookback_days + 2) if t - 24 * d >= 0]
+        if idx:
+            q_adj = _finite_sample_conformal_quantile(scores[idx], alpha)
+        else:
+            q_adj = 0.0
+        lo_out[t] = max(0.0, float(ql[t]) - q_adj)
+        hi_out[t] = max(lo_out[t], float(qh[t]) + q_adj)
+    return lo_out, hi_out
 
 
 def _finite_sample_conformal_quantile(residuals: np.ndarray, alpha: float) -> float:
@@ -375,8 +415,14 @@ def diebold_mariano_test(
     Negative `dm_stat` means `y_hat_model` has lower loss than `y_hat_bench`.
     """
     yt = np.asarray(y_true, dtype=float)
-    em = np.asarray(y_hat_model, dtype=float) - yt
-    eb = np.asarray(y_hat_bench, dtype=float) - yt
+    ym = np.asarray(y_hat_model, dtype=float)
+    yb = np.asarray(y_hat_bench, dtype=float)
+    if yt.ndim != 1 or ym.ndim != 1 or yb.ndim != 1 or not (len(yt) == len(ym) == len(yb) >= 2):
+        raise ValueError("y_true, y_hat_model, and y_hat_bench must be 1D sequences of equal length >= 2")
+    if not (np.all(np.isfinite(yt)) and np.all(np.isfinite(ym)) and np.all(np.isfinite(yb))):
+        raise ValueError("Inputs to diebold_mariano_test must be finite")
+    em = ym - yt
+    eb = yb - yt
     if loss == "squared":
         d = em ** 2 - eb ** 2
     elif loss == "absolute":
@@ -420,7 +466,7 @@ def block_bootstrap_rmse_ci(
     n_boot: int = 400,
     seed: int = 42,
 ) -> tuple[float, float, float]:
-    """24-hour moving-block bootstrap 95% confidence interval for RMSE (preserves diurnal autocorrelation)."""
+    """Non-overlapping 24-hour daily-block bootstrap 95% confidence interval for RMSE (preserves diurnal autocorrelation)."""
     yt = np.asarray(y_true, dtype=float)
     yh = np.asarray(y_hat, dtype=float)
     sq_err = (yh - yt) ** 2
@@ -566,10 +612,21 @@ def verify_no_future_leakage_multi_probe(
     *,
     min_lead_hours: int = 24,
 ) -> bool:
-    """Run strict 24h-lead perturbation checks across multiple non-midnight & refit-boundary probes."""
+    """Run strict 24h-lead perturbation checks across multiple non-midnight, refit-boundary & end-of-series probes.
+
+    P2-MOD-01 FIX: Raises ValueError if zero probes execute (prevents vacuous True on short series)
+    and automatically includes a late end-of-series probe `len(y) - 2` to catch late-activating leaks.
+    """
     n = len(y)
-    for p in probes:
-        if 24 <= p < n:
-            if not verify_no_future_leakage(forecaster, y, p, min_lead_hours=min_lead_hours):
-                return False
+    if n <= min_lead_hours + 1:
+        raise ValueError(f"Series length {n} is too short for min_lead_hours={min_lead_hours}")
+    active = [p for p in probes if min_lead_hours <= p < n]
+    end_probe = n - 2
+    if end_probe >= min_lead_hours and end_probe not in active:
+        active.append(end_probe)
+    if not active:
+        raise ValueError("No valid probes fall inside series bounds")
+    for p in active:
+        if not verify_no_future_leakage(forecaster, y, p, min_lead_hours=min_lead_hours):
+            return False
     return True

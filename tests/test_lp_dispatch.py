@@ -143,13 +143,25 @@ class TestLPDispatch(unittest.TestCase):
         self.assertEqual(mpc_long["status"], "mpc_realized")
         self.assertAlmostEqual(mpc_long["max_simultaneous_ch_dis_kw"], 0.0, places=9)
 
-        # CRIT-04 strict perturbation test on first 24h for horizon_hours=48:
-        # Perturbing pv[24:] and load[24:] MUST NOT alter the first 24h battery execution at all!
+        # P2-MAJ-06 FIX: Real asserting CRIT-04 causality check on full 72h series at horizon_hours=48!
+        # Perturbing pv[24:] and load[24:] MUST leave the executed first 24h dispatch bitwise identical!
         pv_a, ld_a = pv[:72].copy(), load[:72].copy()
         pv_b, ld_b = pv[:72].copy(), load[:72].copy()
         pv_b[24:] = pv_b[24:] * 3.0 + 4.0
         ld_b[24:] = ld_b[24:] * 2.5 + 3.0
-        m1 = solve_rolling_horizon_mpc(pv_a[:24], ld_a[:24], tariffs[:24], cfg, horizon_hours=48, step_hours=24)
+        m_a = solve_rolling_horizon_mpc(pv_a, ld_a, tariffs[:72], cfg, horizon_hours=48, step_hours=24, _include_traces=True)
+        m_b = solve_rolling_horizon_mpc(pv_b, ld_b, tariffs[:72], cfg, horizon_hours=48, step_hours=24, _include_traces=True)
+        self.assertTrue(np.allclose(m_a["p_ch_trace_kw"][:24], m_b["p_ch_trace_kw"][:24], atol=1e-10))
+        self.assertTrue(np.allclose(m_a["p_dis_trace_kw"][:24], m_b["p_dis_trace_kw"][:24], atol=1e-10))
+        self.assertTrue(np.allclose(m_a["soc_trace_kwh"][:24], m_b["soc_trace_kwh"][:24], atol=1e-10))
+
+        # P2-MAJ-04 FIX: With terminal_soc_gte_init=True, perfect 24h MPC can NEVER beat global perfect LP!
+        cfg_parity = LPDispatchConfig(cap_kwh=10.0, p_max_kw=5.0, wear_cost_zar_per_kwh=0.80, terminal_soc_gte_init=True)
+        from ee_sim_lab.lp_dispatch import solve_lp_optimal_dispatch
+        lp_glob = solve_lp_optimal_dispatch(pv[:72], load[:72], tariffs[:72], cfg_parity)
+        mpc_perf = solve_rolling_horizon_mpc(pv[:72], load[:72], tariffs[:72], cfg_parity, horizon_hours=24, step_hours=6, forecast_mode="perfect")
+        self.assertGreaterEqual(mpc_perf["total_lifecycle_cost_zar"], lp_glob["total_lifecycle_cost_zar"] - 0.05)
+        self.assertGreaterEqual(mpc_perf["final_soc_kwh"], cfg_parity.cap_kwh * cfg_parity.soc_init_frac - 1e-3)
         # Check custom mode with causal forecast array + stochastic scenario MPC
         pv_fc = np.concatenate(([0.0] * 24, pv[:-24]))
         mpc_custom = solve_rolling_horizon_mpc(pv, load, tariffs, cfg, horizon_hours=24, step_hours=6, forecast_mode="custom", pv_forecast_kw=pv_fc)
