@@ -21,7 +21,7 @@ jobs:
         run: |
           python -m venv /tmp/clean-ee-venv
           /tmp/clean-ee-venv/bin/pip install --no-cache-dir "git+https://github.com/thandofrans28-ship-it/ee-sim-lab.git"
-          /tmp/clean-ee-venv/bin/python -c "import ee_sim_lab; from ee_sim_lab.hosting_capacity import BENCHMARK_FEEDERS; from ee_sim_lab.battery_lab import simulate_battery_lifetime; print('CLEAN_INSTALL_OK', len(BENCHMARK_FEEDERS))"
+          /tmp/clean-ee-venv/bin/python -c "import ee_sim_lab; from ee_sim_lab.hosting_capacity import BENCHMARK_FEEDERS; from ee_sim_lab.battery_lab import simulate_battery_lifecycle; print('CLEAN_INSTALL_OK', len(BENCHMARK_FEEDERS))"
           /tmp/clean-ee-venv/bin/ee-sim-lab --help
 
   atlas-25-cities:

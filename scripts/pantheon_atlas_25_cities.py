@@ -29,10 +29,21 @@ NEW_10_SA_CITIES: dict[str, tuple[float, float, str]] = {
 }
 
 
+def _fetch_with_retry(lat: float, lon: float, year: int, retries: int = 4) -> dict:
+    last_err: Exception | None = None
+    for attempt in range(1, retries + 1):
+        try:
+            return fetch_open_meteo_hourly_weather(lat, lon, year)
+        except Exception as exc:
+            last_err = exc
+            time.sleep(2.0 * attempt)
+    raise RuntimeError(f"Failed Open-Meteo fetch after {retries} attempts: {last_err}")
+
+
 def main() -> None:
     rows: list[dict] = []
     for city, (lat, lon, province) in NEW_10_SA_CITIES.items():
-        w = fetch_open_meteo_hourly_weather(lat, lon, 2024)
+        w = _fetch_with_retry(lat, lon, 2024)
         out = run_annual_digital_twin(
             AnnualTwinConfig(
                 load_shedding_stage=4,
