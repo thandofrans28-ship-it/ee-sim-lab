@@ -34,6 +34,7 @@ class LPDispatchConfig:
     dt_hours: float = 1.0
     export_tariff_zar_per_kwh: float = 0.85
     wear_cost_zar_per_kwh: float = 0.0
+    grid_max_kw: float = 50.0
     terminal_soc_gte_init: bool = True
 
 
@@ -74,10 +75,11 @@ def solve_lp_optimal_dispatch(
 
     # Decision vector x of length 5*T:
     # [0..T-1]: P_imp, [T..2T-1]: P_exp, [2T..3T-1]: P_ch, [3T..4T-1]: P_dis, [4T..5T-1]: E_end[t]
+    c_exp = np.minimum(c_imp, cfg.export_tariff_zar_per_kwh)
     n_vars = 5 * T
     c = np.zeros(n_vars, dtype=float)
     c[0:T] = c_imp * dt
-    c[T:2 * T] = -cfg.export_tariff_zar_per_kwh * dt
+    c[T:2 * T] = -c_exp * dt
     # Throughput wear cost + tiny regularization (1e-6) prevents simultaneous charge+discharge
     c[2 * T:3 * T] = (cfg.wear_cost_zar_per_kwh + 1e-6) * dt
     c[3 * T:4 * T] = 1e-6 * dt
@@ -113,8 +115,8 @@ def solve_lp_optimal_dispatch(
     A_eq = sparse.csc_matrix((vals, (rows, cols)), shape=(2 * T, n_vars))
 
     bounds: list[tuple[float | None, float | None]] = (
-        [(0.0, None)] * T                 # P_imp
-        + [(0.0, None)] * T               # P_exp
+        [(0.0, cfg.grid_max_kw)] * T      # P_imp
+        + [(0.0, cfg.grid_max_kw)] * T    # P_exp
         + [(0.0, cfg.p_max_kw)] * T       # P_ch
         + [(0.0, cfg.p_max_kw)] * T       # P_dis
         + [(e_min, e_max)] * T            # E[t]
@@ -136,7 +138,7 @@ def solve_lp_optimal_dispatch(
     # Exact conservation & physical simultaneous charge/discharge audit
     max_power_err = float(np.max(np.abs((p_imp - p_exp - p_ch + p_dis) - (load - pv))))
     max_simul_ch_dis = float(np.max(np.minimum(p_ch, p_dis)))
-    net_bill = float(np.sum((c_imp * p_imp - cfg.export_tariff_zar_per_kwh * p_exp) * dt))
+    net_bill = float(np.sum((c_imp * p_imp - c_exp * p_exp) * dt))
     wear_cost_total = float(np.sum(p_ch) * dt * cfg.wear_cost_zar_per_kwh)
 
     return {
@@ -353,10 +355,11 @@ def solve_milp_optimal_dispatch(
 
     # Decision vector x of length 6*T:
     # [0..T-1]: P_imp, [T..2T-1]: P_exp, [2T..3T-1]: P_ch, [3T..4T-1]: P_dis, [4T..5T-1]: E[t], [5T..6T-1]: z[t] (binary)
+    c_exp = np.minimum(c_imp, cfg.export_tariff_zar_per_kwh)
     n_vars = 6 * T
     c = np.zeros(n_vars, dtype=float)
     c[0:T] = c_imp * dt
-    c[T:2 * T] = -cfg.export_tariff_zar_per_kwh * dt
+    c[T:2 * T] = -c_exp * dt
     c[2 * T:3 * T] = (cfg.wear_cost_zar_per_kwh + 1e-6) * dt
     c[3 * T:4 * T] = 1e-6 * dt
 
@@ -368,7 +371,7 @@ def solve_milp_optimal_dispatch(
         np.full(T, e_min), np.zeros(T),
     ])
     ub = np.concatenate([
-        np.full(T, np.inf), np.full(T, np.inf), np.full(T, cfg.p_max_kw), np.full(T, cfg.p_max_kw),
+        np.full(T, cfg.grid_max_kw), np.full(T, cfg.grid_max_kw), np.full(T, cfg.p_max_kw), np.full(T, cfg.p_max_kw),
         np.full(T, e_max), np.ones(T),
     ])
     if cfg.terminal_soc_gte_init:
@@ -426,7 +429,7 @@ def solve_milp_optimal_dispatch(
     p_imp, p_exp, p_ch, p_dis, soc = x[0:T], x[T:2 * T], x[2 * T:3 * T], x[3 * T:4 * T], x[4 * T:5 * T]
     max_power_err = float(np.max(np.abs((p_imp - p_exp - p_ch + p_dis) - (load - pv))))
     max_simul = float(np.max(np.minimum(p_ch, p_dis)))
-    net_bill = float(np.sum((c_imp * p_imp - cfg.export_tariff_zar_per_kwh * p_exp) * dt))
+    net_bill = float(np.sum((c_imp * p_imp - c_exp * p_exp) * dt))
     wear_cost = float(np.sum(p_ch) * dt * cfg.wear_cost_zar_per_kwh)
     return {
         "status": "optimal_milp",
