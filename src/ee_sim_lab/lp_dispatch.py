@@ -33,6 +33,7 @@ class LPDispatchConfig:
     eta_dis: float = 0.95
     dt_hours: float = 1.0
     export_tariff_zar_per_kwh: float = 0.85
+    wear_cost_zar_per_kwh: float = 0.0
     terminal_soc_gte_init: bool = True
 
 
@@ -77,8 +78,8 @@ def solve_lp_optimal_dispatch(
     c = np.zeros(n_vars, dtype=float)
     c[0:T] = c_imp * dt
     c[T:2 * T] = -cfg.export_tariff_zar_per_kwh * dt
-    # Tiny throughput regularization (1e-6 ZAR/kWh) prevents simultaneous charge+discharge degeneracy
-    c[2 * T:3 * T] = 1e-6 * dt
+    # Throughput wear cost + tiny regularization (1e-6) prevents simultaneous charge+discharge
+    c[2 * T:3 * T] = (cfg.wear_cost_zar_per_kwh + 1e-6) * dt
     c[3 * T:4 * T] = 1e-6 * dt
 
     # Equality constraints (2*T rows):
@@ -132,21 +133,136 @@ def solve_lp_optimal_dispatch(
     p_dis = x[3 * T:4 * T]
     soc = x[4 * T:5 * T]
 
-    # Exact conservation check
+    # Exact conservation & physical simultaneous charge/discharge audit
     max_power_err = float(np.max(np.abs((p_imp - p_exp - p_ch + p_dis) - (load - pv))))
+    max_simul_ch_dis = float(np.max(np.minimum(p_ch, p_dis)))
     net_bill = float(np.sum((c_imp * p_imp - cfg.export_tariff_zar_per_kwh * p_exp) * dt))
+    wear_cost_total = float(np.sum(p_ch) * dt * cfg.wear_cost_zar_per_kwh)
 
     return {
         "status": "optimal",
         "solver": "scipy.optimize.linprog (HiGHS)",
         "hours": T,
         "net_bill_zar": round(net_bill, 2),
+        "wear_cost_zar": round(wear_cost_total, 2),
+        "total_lifecycle_cost_zar": round(net_bill + wear_cost_total, 2),
         "total_import_kwh": round(float(np.sum(p_imp) * dt), 2),
         "total_export_kwh": round(float(np.sum(p_exp) * dt), 2),
         "total_charge_kwh": round(float(np.sum(p_ch) * dt), 2),
         "total_discharge_kwh": round(float(np.sum(p_dis) * dt), 2),
         "final_soc_kwh": round(float(soc[-1]), 4),
         "max_power_balance_err_kw": max_power_err,
+        "max_simultaneous_ch_dis_kw": max_simul_ch_dis,
+        "soc_trace_kwh": soc.tolist() if T <= 168 else None,
+        "p_ch_trace_kw": p_ch.tolist() if T <= 168 else None,
+        "p_dis_trace_kw": p_dis.tolist() if T <= 168 else None,
+    }
+
+
+def solve_rolling_horizon_mpc(
+    pv_kw: Sequence[float],
+    load_kw: Sequence[float],
+    import_tariff_zar: Sequence[float],
+    cfg: LPDispatchConfig | None = None,
+    *,
+    horizon_hours: int = 24,
+    step_hours: int = 6,
+    forecast_mode: str = "persistence_24h",
+) -> dict[str, Any]:
+    """Chronological Rolling-Horizon Model Predictive Control (MPC) without future leakage.
+
+    At each decision block `t0`, builds a strictly causal forecast for `[t0, t0 + H)`:
+    - `persistence_24h`: predicts PV[t] = PV[t - 24] (prior day's actuals; zero future leakage).
+    - `perfect`: exact future PV/load within horizon H (isolates horizon truncation vs forecast error).
+
+    Solves the HiGHS LP over `[t0, t0 + H)` using forecasted PV/load, then applies the planned
+    battery charge/discharge commands to the *actual* realized PV/load over `[t0, t0 + step_hours)`
+    with hard physical SOC clamping and exact grid import/export settlement.
+    """
+    cfg = cfg or LPDispatchConfig()
+    pv_act = np.asarray(pv_kw, dtype=float)
+    ld_act = np.asarray(load_kw, dtype=float)
+    c_imp = np.asarray(import_tariff_zar, dtype=float)
+    T = len(pv_act)
+    dt = cfg.dt_hours
+    e_min = cfg.cap_kwh * cfg.soc_min_frac
+    e_max = cfg.cap_kwh * cfg.soc_max_frac
+    soc = cfg.cap_kwh * cfg.soc_init_frac
+
+    tot_imp = tot_exp = tot_ch = tot_dis = net_bill = 0.0
+    max_simul = 0.0
+    fc_errs: list[float] = []
+
+    for t0 in range(0, T, step_hours):
+        h_end = min(T, t0 + horizon_hours)
+        h_len = h_end - t0
+
+        if forecast_mode == "persistence_24h":
+            pv_fc = np.array([pv_act[t - 24] if t >= 24 else pv_act[0] for t in range(t0, h_end)], dtype=float)
+            ld_fc = np.array([ld_act[t - 24] if t >= 24 else ld_act[t] for t in range(t0, h_end)], dtype=float)
+        elif forecast_mode == "perfect":
+            pv_fc = pv_act[t0:h_end]
+            ld_fc = ld_act[t0:h_end]
+        else:
+            raise ValueError(f"Unsupported forecast_mode: {forecast_mode}")
+
+        sub_cfg = LPDispatchConfig(
+            cap_kwh=cfg.cap_kwh,
+            soc_min_frac=cfg.soc_min_frac,
+            soc_max_frac=cfg.soc_max_frac,
+            soc_init_frac=soc / cfg.cap_kwh,
+            p_max_kw=cfg.p_max_kw,
+            eta_ch=cfg.eta_ch,
+            eta_dis=cfg.eta_dis,
+            dt_hours=cfg.dt_hours,
+            export_tariff_zar_per_kwh=cfg.export_tariff_zar_per_kwh,
+            wear_cost_zar_per_kwh=cfg.wear_cost_zar_per_kwh,
+            terminal_soc_gte_init=False,
+        )
+        plan = solve_lp_optimal_dispatch(pv_fc, ld_fc, c_imp[t0:h_end], sub_cfg)
+        p_ch_plan = plan["p_ch_trace_kw"]
+        p_dis_plan = plan["p_dis_trace_kw"]
+
+        exec_steps = min(step_hours, h_len)
+        for k in range(exec_steps):
+            t = t0 + k
+            fc_errs.append(float(pv_fc[k] - pv_act[t]))
+            p_ch_cmd = float(p_ch_plan[k])
+            p_dis_cmd = float(p_dis_plan[k])
+            # Enforce physical SOC bounds on realized step
+            p_ch = min(p_ch_cmd, cfg.p_max_kw, max(0.0, (e_max - soc) / (cfg.eta_ch * dt)))
+            p_dis = min(p_dis_cmd, cfg.p_max_kw, max(0.0, (soc - e_min) * cfg.eta_dis / dt))
+            max_simul = max(max_simul, min(p_ch, p_dis))
+            soc += (p_ch * cfg.eta_ch - p_dis / cfg.eta_dis) * dt
+            # Realized grid balance: P_imp - P_exp = load_act - pv_act + p_ch - p_dis
+            grid_net = float(ld_act[t] - pv_act[t] + p_ch - p_dis)
+            p_imp = max(0.0, grid_net)
+            p_exp = max(0.0, -grid_net)
+            tot_imp += p_imp * dt
+            tot_exp += p_exp * dt
+            tot_ch += p_ch * dt
+            tot_dis += p_dis * dt
+            net_bill += (c_imp[t] * p_imp - cfg.export_tariff_zar_per_kwh * p_exp) * dt
+
+    wear_cost_total = tot_ch * cfg.wear_cost_zar_per_kwh
+    errs_arr = np.asarray(fc_errs, dtype=float)
+    return {
+        "status": "mpc_realized",
+        "forecast_mode": forecast_mode,
+        "horizon_hours": horizon_hours,
+        "step_hours": step_hours,
+        "hours": T,
+        "net_bill_zar": round(net_bill, 2),
+        "wear_cost_zar": round(wear_cost_total, 2),
+        "total_lifecycle_cost_zar": round(net_bill + wear_cost_total, 2),
+        "total_import_kwh": round(tot_imp, 2),
+        "total_export_kwh": round(tot_exp, 2),
+        "total_charge_kwh": round(tot_ch, 2),
+        "total_discharge_kwh": round(tot_dis, 2),
+        "final_soc_kwh": round(soc, 4),
+        "max_simultaneous_ch_dis_kw": max_simul,
+        "pv_forecast_mae_kw": round(float(np.mean(np.abs(errs_arr))), 4),
+        "pv_forecast_rmse_kw": round(float(np.sqrt(np.mean(errs_arr ** 2))), 4),
     }
 
 

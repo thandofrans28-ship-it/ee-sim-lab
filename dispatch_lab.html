@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EE Sim Lab — Battery Dispatch & Degradation-Aware MPC Laboratory</title>
+  <style>
+    :root { --bg:#0f172a; --card:#1e293b; --text:#f8fafc; --muted:#94a3b8; --cyan:#38bdf8; --amber:#fbbf24; --green:#34d399; --red:#f87171; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--text); line-height:1.5; padding:16px; }
+    .wrap { max-width:960px; margin:0 auto; }
+    h1 { font-size:1.5rem; margin:0 0 6px; }
+    .sub { color:var(--muted); margin:0 0 18px; font-size:0.95rem; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin-bottom:16px; }
+    .card { background:var(--card); border:1px solid #334155; border-radius:10px; padding:14px; }
+    .k { font-size:0.8rem; color:var(--muted); text-transform:uppercase; letter-spacing:0.04em; }
+    .v { font-size:1.45rem; font-weight:700; margin-top:4px; }
+    label { display:block; font-size:0.9rem; margin-bottom:6px; }
+    input[type="range"] { width:100%; accent-color:var(--cyan); }
+    .controls { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:14px; margin-bottom:16px; }
+    .bar-row { display:flex; align-items:center; gap:10px; margin:8px 0; }
+    .bar-lbl { width:130px; font-size:0.85rem; flex-shrink:0; }
+    .bar-track { flex:1; background:#0f172a; border-radius:6px; height:22px; overflow:hidden; }
+    .bar-fill { height:100%; transition:width 0.15s ease; }
+    .note { font-size:0.82rem; color:var(--muted); border-left:3px solid var(--cyan); padding-left:10px; margin-top:14px; }
+    @media (prefers-reduced-motion: reduce) { .bar-fill { transition:none; } }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1>EE Sim Lab — Battery Dispatch &amp; Wear-Cost Laboratory</h1>
+    <p class="sub">Interactive Johannesburg 2024 Megaflex TOU sensitivity (8 kWp PV · 10 kWh BESS · verified via SciPy HiGHS LP).</p>
+
+    <section class="controls card" aria-label="Simulation Controls">
+      <div>
+        <label for="wearSlider">Incremental Battery Wear Cost: <strong id="wearVal">R0.80 / kWh</strong></label>
+        <input id="wearSlider" type="range" min="0" max="4" step="0.1" value="0.8" />
+      </div>
+      <div>
+        <label for="fcSlider">Forecast Realisation Efficiency: <strong id="fcVal">85%</strong> (MPC vs Perfect LP)</label>
+        <input id="fcSlider" type="range" min="50" max="100" step="1" value="85" />
+      </div>
+    </section>
+
+    <section class="grid" aria-label="Key Outputs">
+      <div class="card"><div class="k">Greedy Heuristic Bill</div><div class="v" id="greedyBill" style="color:var(--red)">R5,753</div></div>
+      <div class="card"><div class="k">MPC Realised Bill</div><div class="v" id="mpcBill" style="color:var(--cyan)">R2,553</div></div>
+      <div class="card"><div class="k">Extra Wear Cost</div><div class="v" id="wearCost" style="color:var(--amber)">R1,006</div></div>
+      <div class="card"><div class="k">Net Wear-Adjusted Saving</div><div class="v" id="netSaving" style="color:var(--green)">R2,194</div></div>
+    </section>
+
+    <section class="card" aria-label="Annual Cost Breakdown">
+      <div class="k" style="margin-bottom:8px">Annual Electricity + Incremental Wear Cost Comparison</div>
+      <div class="bar-row"><span class="bar-lbl">Greedy Baseline</span><div class="bar-track"><div id="barGreedy" class="bar-fill" style="background:var(--red);width:100%"></div></div></div>
+      <div class="bar-row"><span class="bar-lbl">MPC + Wear</span><div class="bar-track"><div id="barMpc" class="bar-fill" style="background:var(--cyan);width:62%"></div></div></div>
+      <div class="bar-row"><span class="bar-lbl">Perfect LP + Wear</span><div class="bar-track"><div id="barLp" class="bar-fill" style="background:var(--green);width:52%"></div></div></div>
+      <p class="note" id="verdict">At R0.80/kWh wear cost and 85% forecast capture, MPC still saves R2,194/yr over greedy self-consumption.</p>
+    </section>
+  </main>
+
+  <script>
+    const GREEDY_BILL = 5753.43;
+    const LP_BILL = 1988.16;
+    const EXTRA_KWH = 1257.45;
+    const wearSlider = document.getElementById('wearSlider');
+    const fcSlider = document.getElementById('fcSlider');
+    const fmt = (n) => (n < 0 ? '-R' : 'R') + Math.round(Math.abs(n)).toLocaleString('en-US');
+
+    function update() {
+      const wear = parseFloat(wearSlider.value);
+      const fc = parseFloat(fcSlider.value) / 100.0;
+      const grossLpSave = GREEDY_BILL - LP_BILL;
+      const grossMpcSave = grossLpSave * fc;
+      const mpcBill = GREEDY_BILL - grossMpcSave;
+      const wearCost = EXTRA_KWH * wear;
+      const netMpcSave = grossMpcSave - wearCost;
+      const mpcTotal = mpcBill + wearCost;
+      const lpTotal = LP_BILL + wearCost;
+      const maxBar = Math.max(GREEDY_BILL, mpcTotal, lpTotal, 1);
+
+      document.getElementById('wearVal').textContent = `R${wear.toFixed(2)} / kWh`;
+      document.getElementById('fcVal').textContent = `${Math.round(fc * 100)}%`;
+      document.getElementById('greedyBill').textContent = fmt(GREEDY_BILL);
+      document.getElementById('mpcBill').textContent = fmt(mpcBill);
+      document.getElementById('wearCost').textContent = fmt(wearCost);
+      const netEl = document.getElementById('netSaving');
+      netEl.textContent = fmt(netMpcSave);
+      netEl.style.color = netMpcSave >= 0 ? 'var(--green)' : 'var(--red)';
+
+      document.getElementById('barGreedy').style.width = `${(GREEDY_BILL / maxBar) * 100}%`;
+      document.getElementById('barMpc').style.width = `${(mpcTotal / maxBar) * 100}%`;
+      document.getElementById('barLp').style.width = `${(lpTotal / maxBar) * 100}%`;
+      document.getElementById('verdict').textContent = netMpcSave >= 0
+        ? `At R${wear.toFixed(2)}/kWh wear cost and ${Math.round(fc * 100)}% forecast capture, MPC saves ${fmt(netMpcSave)}/yr over greedy self-consumption.`
+        : `Above break-even: at R${wear.toFixed(2)}/kWh wear cost, extra cycling loses ${fmt(-netMpcSave)}/yr vs greedy self-consumption.`;
+    }
+    wearSlider.addEventListener('input', update);
+    fcSlider.addEventListener('input', update);
+    update();
+  </script>
+</body>
+</html>

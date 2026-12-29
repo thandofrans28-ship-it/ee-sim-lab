@@ -1,0 +1,71 @@
+name: Operation Hyperion Scientific & Visual Suite
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/ee_sim_lab/lp_dispatch.py"
+      - "dispatch_lab.html"
+      - "scripts/hyperion_remote_suite.py"
+      - ".github/workflows/hyperion-scientific-suite.yml"
+  workflow_dispatch:
+
+jobs:
+  hyperion-science:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install ee-sim-lab, SciPy (HiGHS) & pandapower
+        run: pip install --no-cache-dir -e . scipy pandapower
+      - name: Run LP & MPC Unit Tests
+        run: python -m unittest tests/test_lp_dispatch.py -v
+      - name: Run Hyperion Scientific Suite (Timestamps + 8784h MPC + Wear Pareto + pandapower #1430)
+        run: python scripts/hyperion_remote_suite.py
+
+  hyperion-playwright-visual:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install Playwright Chromium & verify dispatch_lab.html across 3 viewports
+        run: |
+          npm init -y >/dev/null 2>&1
+          npm install --no-save playwright
+          npx playwright install chromium
+          node - <<'JS'
+          const { chromium } = require('playwright');
+          const path = require('path');
+          (async () => {
+            const browser = await chromium.launch();
+            const url = 'file://' + path.resolve('dispatch_lab.html');
+            const viewports = [
+              { name: 'desktop', width: 1440, height: 900 },
+              { name: 'tablet', width: 768, height: 1024 },
+              { name: 'mobile', width: 390, height: 844 },
+            ];
+            for (const vp of viewports) {
+              const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
+              const errs = [];
+              page.on('pageerror', e => errs.push(e.message));
+              page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+              await page.goto(url);
+              const before = await page.textContent('#netSaving');
+              await page.fill('#wearSlider', '3.5');
+              await page.dispatchEvent('#wearSlider', 'input');
+              const after = await page.textContent('#netSaving');
+              const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+              console.log(`PLAYWRIGHT_${vp.name.toUpperCase()}: before=${before} after=${after} overflow=${overflow} errs=${errs.length}`);
+              if (errs.length > 0 || overflow || before === after) process.exit(1);
+              await page.close();
+            }
+            await browser.close();
+            console.log('HYPERION_PLAYWRIGHT_3_OF_3_PASS');
+          })();
+          JS

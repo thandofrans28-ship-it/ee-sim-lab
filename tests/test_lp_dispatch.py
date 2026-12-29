@@ -39,6 +39,34 @@ class TestLPDispatch(unittest.TestCase):
         cfg_term = LPDispatchConfig(cap_kwh=10.0, p_max_kw=5.0, terminal_soc_gte_init=True)
         lp_term = solve_lp_optimal_dispatch(pv, load, tariffs, cfg_term)
         self.assertGreaterEqual(lp_term["final_soc_kwh"], cfg_term.cap_kwh * cfg_term.soc_init_frac - 1e-6)
+        self.assertAlmostEqual(lp_term["max_simultaneous_ch_dis_kw"], 0.0, places=9)
+
+    def test_rolling_horizon_mpc_and_wear_cost_reduction(self):
+        from ee_sim_lab.lp_dispatch import (
+            LPDispatchConfig,
+            eskom_tou_import_tariffs,
+            solve_lp_optimal_dispatch,
+            solve_rolling_horizon_mpc,
+        )
+
+        t = np.arange(72)
+        hour = t % 24
+        pv = np.maximum(0.0, 5.5 * np.sin(np.pi * (hour - 6) / 12.0)) * ((hour >= 6) & (hour <= 18))
+        load = np.where((hour >= 18) & (hour <= 20), 4.0, 1.1)
+        tariffs = eskom_tou_import_tariffs(72)
+
+        mpc = solve_rolling_horizon_mpc(
+            pv, load, tariffs,
+            LPDispatchConfig(cap_kwh=10.0, p_max_kw=5.0, terminal_soc_gte_init=False),
+            horizon_hours=24, step_hours=6, forecast_mode="persistence_24h",
+        )
+        self.assertEqual(mpc["status"], "mpc_realized")
+        self.assertAlmostEqual(mpc["max_simultaneous_ch_dis_kw"], 0.0, places=9)
+
+        lp_free = solve_lp_optimal_dispatch(pv, load, tariffs, LPDispatchConfig(wear_cost_zar_per_kwh=0.0, terminal_soc_gte_init=False))
+        lp_wear = solve_lp_optimal_dispatch(pv, load, tariffs, LPDispatchConfig(wear_cost_zar_per_kwh=2.50, terminal_soc_gte_init=False))
+        # Adding wear cost must reduce or maintain battery charging throughput
+        self.assertLessEqual(lp_wear["total_charge_kwh"], lp_free["total_charge_kwh"] + 1e-6)
 
 
 if __name__ == "__main__":
