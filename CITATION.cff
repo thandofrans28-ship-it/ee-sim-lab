@@ -1,0 +1,29 @@
+cff-version: 1.2.0
+title: "ee-sim-lab: Reproducible Electrical Engineering & South African Power-Systems Simulation Toolkit"
+message: "If you use this software in teaching, benchmarking, or research, please cite it as below."
+type: software
+authors:
+  - family-names: Frans
+    given-names: Thando
+repository-code: "https://github.com/thandofrans28-ship-it/ee-sim-lab"
+url: "https://github.com/thandofrans28-ship-it/ee-sim-lab"
+license: MIT
+version: "1.1.0"
+date-released: "2026-12-29"
+keywords:
+  - electrical-engineering
+  - power-systems
+  - load-flow
+  - state-estimation
+  - south-africa
+  - microgrid
+  - renewable-energy
+  - power-electronics
+  - protection-relays
+abstract: >-
+  Zero-dependency Python and JavaScript educational and research toolkit for
+  electrical engineering and South African power-system simulation, covering
+  IEEE power flow, optimal power flow, SCADA WLS state estimation, IEC 60255
+  protection grading, synchronous-machine stability, COPT reliability adequacy,
+  LiFePO4 battery equivalent-circuit modelling, SANS 10142-1 LV cable sizing,
+  and reproducible ACM-style benchmarks.

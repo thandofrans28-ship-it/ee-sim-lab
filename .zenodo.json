@@ -1,0 +1,20 @@
+{
+  "title": "ee-sim-lab: Reproducible Electrical Engineering & South African Power-Systems Simulation Toolkit",
+  "upload_type": "software",
+  "license": "MIT",
+  "creators": [
+    {
+      "name": "Frans, Thando"
+    }
+  ],
+  "keywords": [
+    "electrical engineering",
+    "power systems",
+    "IEEE benchmarks",
+    "South Africa energy",
+    "microgrid optimization",
+    "SCADA state estimation",
+    "reproducible scientific computing"
+  ],
+  "access_right": "open"
+}
