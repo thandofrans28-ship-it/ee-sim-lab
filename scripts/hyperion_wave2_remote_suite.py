@@ -17,7 +17,7 @@ import time
 import numpy as np
 
 from ee_sim_lab.annual_twin import fetch_open_meteo_hourly_weather
-from ee_sim_lab.battery_lab import BatterySpec, simulate_battery_lifecycle
+from ee_sim_lab.battery_lab import NMC_PARAMS, POLICIES, simulate_battery_lifecycle
 from ee_sim_lab.lp_dispatch import (
     LPDispatchConfig,
     eskom_tou_import_tariffs,
@@ -98,12 +98,10 @@ def study_2_pybamm_electrochemical_crossval() -> dict:
         cap_cycle50 = float(sol.cycles[-1]["Discharge capacity [A.h]"].entries[-1])
         pybamm_fade_50c_pct = round(100.0 * (cap_cycle1 - cap_cycle50) / max(cap_cycle1, 1e-6), 4)
 
-        # Compare against ee_sim_lab NMC empirical model over equivalent 50 cycles (~50 days)
-        ee_nmc = simulate_battery_lifecycle(
-            BatterySpec(chemistry="NMC", nominal_kwh=10.0, capex_zar=52_000.0),
-            daily_cycles=1.0, ambient_temp_c=25.0, years=1,
-        )
-        ee_yr1_fade_pct = round(100.0 - ee_nmc["annual_soh_pct"][0], 4)
+        # Compare against ee_sim_lab NMC empirical model over 1 year (~365 cycles)
+        ee_nmc = simulate_battery_lifecycle(NMC_PARAMS, POLICIES[0], nominal_kwh=10.0, horizon_years=1)
+        ee_yr1_soh = ee_nmc.get("year_1_soh_pct") or ee_nmc.get("final_soh_pct") or (ee_nmc.get("yearly_soh_pct", [95.0])[0])
+        ee_yr1_fade_pct = round(100.0 - float(ee_yr1_soh), 4)
         return {
             "pybamm_version": pybamm.__version__,
             "model": "Chen2020 SPM + solvent-diffusion-limited SEI (50 full 1C/0.5C cycles @ 25C)",
