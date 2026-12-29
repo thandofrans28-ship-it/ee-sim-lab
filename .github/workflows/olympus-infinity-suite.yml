@@ -10,6 +10,7 @@ on:
       - "tests/test_lp_dispatch.py"
       - "src/ee_sim_lab/ieee_33bus.py"
       - "tests/test_ieee_33bus.py"
+      - "forecast_and_pybamm_lab.html"
       - "scripts/olympus_infinity_remote_suite.py"
       - ".github/workflows/olympus-infinity-suite.yml"
   workflow_dispatch:
@@ -27,11 +28,66 @@ jobs:
         run: pip install --no-cache-dir -e . scipy scikit-learn pandapower pybamm
       - name: Run Full Unit & Regression Test Suite
         run: python -m unittest discover -s tests -v
-      - name: Run Olympus Infinity Wave 2 Multi-Division Suite (PyBaMM + 30 City-Yr ML + Stochastic MPC + IEEE 33-Bus)
+      - name: Run Olympus Infinity Wave 2/3 Multi-Division Suite
         run: python scripts/olympus_infinity_remote_suite.py
-      - name: Upload Wave 2 Scientific Results Artifact
+      - name: Upload Scientific Results Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: olympus-infinity-wave2-results
+          name: olympus-infinity-wave3-results
           path: olympus_infinity_wave2_results.json
           retention-days: 7
+
+  playwright-visual-qa:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Playwright Chromium
+        run: |
+          pip install --no-cache-dir playwright
+          playwright install chromium
+      - name: Verify 12/12 Interactive HTML Viewports (Zero Console/Page Errors & Zero Overflow)
+        run: |
+          python - <<'PY'
+          import json, pathlib
+          from playwright.sync_api import sync_playwright
+
+          pages = [
+              "atlas_explorer.html",
+              "dispatch_lab.html",
+              "mainswitch_solar_advisor.html",
+              "forecast_and_pybamm_lab.html",
+          ]
+          viewports = [
+              ("desktop", 1440, 900),
+              ("tablet", 768, 1024),
+              ("mobile", 390, 844),
+          ]
+          results = []
+          with sync_playwright() as p:
+              browser = p.chromium.launch()
+              for html_file in pages:
+                  uri = pathlib.Path(html_file).resolve().as_uri()
+                  for vp_name, w, h in viewports:
+                      ctx = browser.new_context(viewport={"width": w, "height": h})
+                      page = ctx.new_page()
+                      errors = []
+                      page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
+                      page.on("console", lambda m: errors.append(f"console.{m.type}: {m.text}") if m.type == "error" else None)
+                      page.goto(uri, wait_until="networkidle")
+                      # Exercise interactive tabs on forecast_and_pybamm_lab.html
+                      if html_file == "forecast_and_pybamm_lab.html":
+                          for idx in range(4):
+                              page.locator("button.tab").nth(idx).click()
+                      overflow = page.evaluate("document.documentElement.scrollWidth > window.innerWidth + 2")
+                      ok = (len(errors) == 0) and (not overflow)
+                      results.append({"page": html_file, "viewport": vp_name, "overflow": overflow, "errors": errors, "pass": ok})
+                      ctx.close()
+              browser.close()
+          print(json.dumps(results, indent=2))
+          assert all(r["pass"] for r in results), "Playwright visual QA failed!"
+          print(f"PLAYWRIGHT_QA_ALL_PASS: {len(results)}/{len(results)}")
+          PY

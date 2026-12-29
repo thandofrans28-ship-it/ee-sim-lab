@@ -260,7 +260,8 @@ def study_1_pybamm_full_validation() -> dict:
             experiment=exp_cal,
         )
         sol_cal = sim_cal.solve(initial_soc=soc_hold)
-        q_post = float(sol_cal.cycles[1].steps[2]["Discharge capacity [A.h]"].entries[-1])
+        q_step = sol_cal.cycles[1].steps[2]["Discharge capacity [A.h]"].entries
+        q_post = float(q_step[-1] - q_step[0])
         sim_ref = pybamm.Simulation(
             pybamm.lithium_ion.SPM({"SEI": "solvent-diffusion limited"}),
             parameter_values=p,
