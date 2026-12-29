@@ -1,0 +1,23 @@
+name: Pantheon 50-City Atlas & NASA POWER Cross-Validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/pantheon_atlas_50_cities_and_nasapower.py"
+      - ".github/workflows/pantheon-50-city-nasapower.yml"
+  workflow_dispatch:
+
+jobs:
+  atlas-50-cities-nasapower:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install ee-sim-lab editable
+        run: pip install --no-cache-dir -e .
+      - name: Run 25->50 SA Cities ERA5 Expansion + NASA POWER Cross-Validation
+        run: python scripts/pantheon_atlas_50_cities_and_nasapower.py
