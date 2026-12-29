@@ -1,0 +1,27 @@
+name: Operation Eternity Scientific Suite
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/ee_sim_lab/lp_dispatch.py"
+      - "tests/test_lp_dispatch.py"
+      - "scripts/eternity_multisource_and_intl_suite.py"
+      - ".github/workflows/eternity-scientific-suite.yml"
+  workflow_dispatch:
+
+jobs:
+  eternity-suite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install ee-sim-lab & SciPy (HiGHS)
+        run: pip install --no-cache-dir -e . scipy
+      - name: Run HiGHS LP Dispatch Unit Tests
+        run: python -m unittest tests/test_lp_dispatch.py -v
+      - name: Run 10-City NASA POWER vs ERA5, 4-City International Benchmark, and 8784h HiGHS LP Dispatch
+        run: python scripts/eternity_multisource_and_intl_suite.py
