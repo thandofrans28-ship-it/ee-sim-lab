@@ -119,7 +119,8 @@ def verify_html(results_json_path: pathlib.Path, html_path: pathlib.Path) -> Non
 
 
 if __name__ == "__main__":
-    json_p = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "olympus_infinity_wave2_results.json"
+    pos = [a for a in sys.argv[1:] if not a.startswith("--")]
+    json_p = pathlib.Path(pos[0]) if pos else ROOT / "olympus_infinity_wave2_results.json"
     html_p = ROOT / "forecast_and_pybamm_lab.html"
     if "--verify" in sys.argv:
         verify_html(json_p, html_p)
