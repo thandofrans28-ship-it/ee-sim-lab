@@ -10,17 +10,17 @@
 
 ## Independent Cross-Validation Highlights (Verified on Ubuntu CI)
 
-Every flagship numerical module is checked against independent analytical theorems or established open-source engineering references (GitHub Actions Ubuntu CI Runs `52468101042`, `52474571937`, `52579190945`):
+Every flagship numerical module is checked against independent analytical theorems or established open-source engineering references (GitHub Actions Ubuntu CI Runs `52468101042`, `52474571937`, `52579190945`, `52721307349`):
 
 | Engineering Domain | `ee-sim-lab` Module | Independent Reference | Verified Result |
 | :--- | :--- | :--- | :--- |
 | **IEEE 33-Bus Radial AC PF** | `ee_sim_lab.ieee_33bus` | `pandapower 3.5.6` (`case33bw`) | **`max \|ΔV\| = 4.82 × 10⁻⁷ pu`**, loss `202.6771 kW` (`Δ = 0.000013 kW`), collapse margin **`+262.2%`** (`3.622×`) |
 | **LV Hosting Capacity (4 Feeders)** | `ee_sim_lab.hosting_capacity` | `pandapower 3.5.6` | **`max \|ΔV\| = 0.000000 pu`**; 150-trial 3ph imbalance cuts HC `-50.3%` to `-55.0%` |
-| **Annual PV Physics (8,784h)** | `ee_sim_lab.annual_twin` | `pvlib 0.16.2` + NASA POWER | `-2.93%` annual diff vs `pvlib`; ERA5/NASA timestamp alignment **`r = 0.979–0.991`** |
-| **SA Solar Forecasting (30 City-Yrs)** | `ee_sim_lab.forecasting_lab` | 10 SA Cities × `2022–2024` (`263,040h` ERA5) | **8/8 causal models** pass multi-probe 24h-lead leakage checks; hour-conditioned conformal daytime coverage **`77.3%–80.6%`** across all 70 city×model runs (Ridge `79.4%–80.6%`; CQR `77.2%–79.5%`) |
-| **Energy Optimisation (LP / MILP / MPC)** | `ee_sim_lab.lp_dispatch` | `SciPy HiGHS` LP & MILP | Power balance err **`≤ 1.2 × 10⁻¹⁴ kW`**; `Perfect 24h MPC ≥ Perfect LP` in 3/3 cities; MILP + PV curtailment + wear `R0.25/kWh` (> `R0.146` break-even) cuts negative-tariff charge `29.0 → 19.0 kWh`; `Rule-Based TOU` beats all forecast MPCs in 3/3 cities while Two-Stage Stochastic MPC beats all 8 point-forecast MPCs in Johannesburg (`R5,887` vs `R5,994`) |
-| **Battery Electrochemistry** | `scripts/olympus_infinity_remote_suite.py` | `PyBaMM 26.12.1.0` (`Chen2020`, `OKane2022`) | Gate C `5.0089 Ah` (`100.2%`), DFN mesh conv **`0.095 mAh`**, SEI Arrhenius `0.069% → 0.101% → 0.166%` (`15→40°C`), 30d calendar ageing (`0.248%` @ 50%/25°C → `0.422%` @ 100%/40°C), coupled U-shaped plating/SEI curve (`0.312% / 0.310% / 0.396%`) |
-| **Browser Physics Engine** | `lab-physics.js` | NPTEL, Utah ECE 3600, Hart, RK2 | **`46/46`** published verification checks + **`129+`** Python unit tests + clean-venv `pip install` PASS |
+| **20-Year SA Climate Atlas (876,600h)** | `ee_sim_lab.annual_twin` | 5 SA Climate Zones × `2005–2024` ERA5 + `pvlib 0.16.2` | `100` city-years (`0` missing hours): Upington (`1,703.6 h/yr`, `54 h` range) edges Johannesburg (`1,709.0 h/yr`, `151 h` range); coastal Durban/East London average `+220–240 h/yr` higher LOLE; ERA5/NASA alignment **`r = 0.979–0.991`** |
+| **SA Solar Forecasting (30 City-Yrs)** | `ee_sim_lab.forecasting_lab` | 10 SA Cities × `2022–2024` (`263,040h` ERA5) | **9/9 causal models** pass multi-probe + final-index `n-1` 24h-lead leakage checks; astronomical Haurwitz clear-sky `smart_persistence_astro` beats `persistence_24h` in **`10/10` cities** (`p < 10⁻⁶`); 80-run hour-conditioned conformal daytime coverage **`77.3%–80.6%`** (Ridge `79.4%–80.6%`; CQR `77.2%–79.5%`); Holm-Bonferroni pairwise DM verified |
+| **Energy Optimisation (LP / MILP / MPC)** | `ee_sim_lab.lp_dispatch` | `SciPy HiGHS` LP & MILP | Power balance err **`≤ 1.2 × 10⁻¹⁴ kW`**; `Perfect 24h MPC ≥ Perfect LP` in 3/3 cities; MILP + PV curtailment + wear `R0.25/kWh` (> `R0.146` break-even) cuts negative-tariff charge `29.0 → 19.0 kWh`; **Stochastic MILP** enforces `0.0 kW` simultaneous ch/dis under `-R1.50/kWh`; `Rule-Based TOU` beats all forecast MPCs in 3/3 cities |
+| **Battery Electrochemistry & Thermal DFN** | `scripts/olympus_infinity_remote_suite.py` | `PyBaMM 26.12.1.0` (`Chen2020`, `OKane2022`) | Gate C `5.0089 Ah` (`100.2%`), DFN mesh conv **`0.095 mAh`**, SEI Arrhenius `0.069% → 0.166%` (`15→40°C`), 30d calendar (`0.248% → 0.422%`), isothermal coupled U-curve (`0.311% / 0.310% / 0.396%`, zero plating @ `40°C`), **non-isothermal lumped thermal DFN (`+17.9 K` cold self-heating suppresses cold `LAM_neg` `0.085% → 0.019%`)** |
+| **Browser Physics Engine** | `lab-physics.js` | NPTEL, Utah ECE 3600, Hart, RK2 | **`46/46`** published browser checks + **`131`** Python unit tests + **`12/12`** Playwright QA + clean-venv `pip install` PASS |
 
 ---
 
