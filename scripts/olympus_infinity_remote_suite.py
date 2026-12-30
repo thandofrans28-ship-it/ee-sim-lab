@@ -665,7 +665,7 @@ def study_2_and_3_forecasting_and_optimisation_grand_challenge() -> tuple[dict, 
                 "total_charge_kwh": milp_cw["total_charge_kwh"],
                 "total_curtailment_kwh": milp_cw["total_curtailment_kwh"],
                 "max_simultaneous_ch_dis_kw": milp_cw["max_simultaneous_ch_dis_kw"],
-                "note": "Above break-even wear (> R0.1463/kWh), BOTH intra-step AND inter-temporal loss burning cease (pure arbitrage <= 17.5 kWh).",
+                "note": "Above break-even wear (> R0.1463/kWh), inter-temporal loss burning ceases (charge drops 29.0 -> 19.0 kWh AC = 2 full 8.95 kWh arbitrage cycles + load support).",
             },
         },
     }
