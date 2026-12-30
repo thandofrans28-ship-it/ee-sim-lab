@@ -6,6 +6,7 @@ import unittest
 import numpy as np
 
 from ee_sim_lab.forecasting_lab import (
+    astronomical_clearsky_ghi_wm2,
     block_bootstrap_rmse_ci,
     diebold_mariano_test,
     evaluate_forecast,
@@ -13,9 +14,11 @@ from ee_sim_lab.forecasting_lab import (
     forecast_ma_7d,
     forecast_persistence_24h,
     forecast_seasonal_7d,
+    forecast_smart_persistence_astronomical,
     forecast_smart_persistence_clearsky,
     forecast_walk_forward_ridge,
     inject_missing_and_impute_causal,
+    pairwise_dm_holm_bonferroni,
     verify_no_future_leakage,
     verify_no_future_leakage_multi_probe,
 )
@@ -120,6 +123,35 @@ class TestForecastingLab(unittest.TestCase):
         imp, n_miss = inject_missing_and_impute_causal(self.y, missing_frac=0.10, seed=42)
         self.assertGreater(n_miss, 50)
         self.assertTrue(np.all(np.isfinite(imp)))
+
+    def test_astronomical_clearsky_pairwise_dm_and_last_index_leak_guard(self):
+        # Pass-4 P2-MOD-02: deterministic Haurwitz astronomical clear-sky geometry (JHB summer noon > 900 W/m^2, midnight = 0)
+        ghi_jhb = astronomical_clearsky_ghi_wm2(24 * 60, -26.2041, 28.0473, tz_offset_hours=2.0)
+        self.assertEqual(float(ghi_jhb[2]), 0.0)
+        self.assertGreater(float(np.max(ghi_jhb[:24])), 900.0)
+
+        astro_fn = lambda a: forecast_smart_persistence_astronomical(a, lat_deg=-26.2041, lon_deg=28.0473)
+        self.assertTrue(verify_no_future_leakage_multi_probe(astro_fn, self.y, min_lead_hours=24))
+
+        # Pass-4 end_probe = n - 1 catches a leak confined EXCLUSIVELY to the very last element y[-1]!
+        def last_elem_leaker(arr):
+            out = forecast_persistence_24h(arr).copy()
+            out[-1] = arr[-1]
+            return out
+
+        self.assertFalse(verify_no_future_leakage_multi_probe(last_elem_leaker, self.y, min_lead_hours=24))
+
+        # Pass-4 P2-MOD-03: pairwise Newey-West HAC DM matrix with Holm-Bonferroni adjustment
+        preds = {
+            "p24": forecast_persistence_24h(self.y)[24 * 30:],
+            "ma7": forecast_ma_7d(self.y)[24 * 30:],
+            "ewma": forecast_ewma_same_hour(self.y)[24 * 30:],
+        }
+        pw = pairwise_dm_holm_bonferroni(self.y[24 * 30:], preds, loss="squared", h_lags=24)
+        self.assertEqual(len(pw), 3)
+        for row in pw:
+            self.assertGreaterEqual(row["holm_p_value"], row["raw_p_value"])
+            self.assertLessEqual(row["holm_p_value"], 1.0)
 
 
 if __name__ == "__main__":

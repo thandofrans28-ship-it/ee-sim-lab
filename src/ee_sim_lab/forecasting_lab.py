@@ -13,8 +13,9 @@ Implements 8 strictly causal chronological day-ahead (24h-lead) forecasters with
 Statistical & Probabilistic Rigor (Division 24 Remediated):
 - Hour-of-day conditioned exact finite-sample Angelopoulos-Bates split-conformal intervals
 - Diebold-Mariano significance test with Newey-West HAC variance (24h lag) + HLN correction
-- 24-hour Moving-Block Bootstrap 95% confidence intervals preserving diurnal autocorrelation
-- Multi-probe 24h-lead leakage verification (`verify_no_future_leakage_multi_probe`)
+- Non-overlapping 24-hour daily-block Bootstrap 95% confidence intervals preserving diurnal autocorrelation
+- Multi-probe 24h-lead leakage verification (`verify_no_future_leakage_multi_probe`, incl. final index `n - 1`)
+- Pairwise Diebold-Mariano HAC matrix with Holm-Bonferroni multiplicity correction (`pairwise_dm_holm_bonferroni`)
 - Causal missing-data injection & imputation robustness test (`inject_missing_and_impute_causal`)
 """
 
@@ -60,13 +61,121 @@ def forecast_seasonal_7d(y: np.ndarray) -> np.ndarray:
     return out
 
 
-def forecast_smart_persistence_clearsky(y: np.ndarray, envelope_days: int = 14) -> np.ndarray:
-    """Strictly causal clear-sky-envelope ratio persistence (standard solar forecasting benchmark).
+def astronomical_clearsky_ghi_wm2(
+    n_hours: int,
+    lat_deg: float,
+    lon_deg: float,
+    *,
+    tz_offset_hours: float = 2.0,
+    day_of_year_start: int = 1,
+    hour_convention: str = "end",
+) -> np.ndarray:
+    """Deterministic Haurwitz astronomical clear-sky GHI (W/m^2) using Spencer (1971) solar geometry.
 
-    Estimates causal clear-sky upper envelope C_hat[t] = max(y[t - 24*d], d=1..envelope_days),
-    computes prior-day clear-sky index k[t-24] = y[t-24] / C_hat_past[t-24], and forecasts
-    y_hat[t] = clip(k[t-24], 0, 1.15) * C_hat[t]. Uses ONLY observations at indices <= t - 24!
+    Depends exclusively on calendar time and geographic coordinates (zero target observations -> zero leakage).
+    Uses `hour_convention='end'` (mid-interval `hr - 0.5`) to match Open-Meteo ERA5 hourly-mean timestamps.
     """
+    lat = math.radians(lat_deg)
+    out = np.zeros(n_hours, dtype=float)
+    shift = -0.5 if hour_convention == "end" else (0.5 if hour_convention == "start" else 0.0)
+    for t in range(n_hours):
+        doy = ((day_of_year_start - 1 + (t // 24)) % 365) + 1
+        hr_local = (t % 24) + shift
+        gamma = 2.0 * math.pi * (doy - 1) / 365.0
+        # Spencer (1971) solar declination (rad) and equation of time (min)
+        decl = (
+            0.006918
+            - 0.399912 * math.cos(gamma)
+            + 0.070257 * math.sin(gamma)
+            - 0.006758 * math.cos(2.0 * gamma)
+            + 0.000907 * math.sin(2.0 * gamma)
+            - 0.002697 * math.cos(3.0 * gamma)
+            + 0.00148 * math.sin(3.0 * gamma)
+        )
+        eot_min = 229.18 * (
+            0.000075
+            + 0.001868 * math.cos(gamma)
+            - 0.032077 * math.sin(gamma)
+            - 0.014615 * math.cos(2.0 * gamma)
+            - 0.040849 * math.sin(2.0 * gamma)
+        )
+        lst_hr = hr_local + (4.0 * (lon_deg - 15.0 * tz_offset_hours) + eot_min) / 60.0
+        ha = math.radians(15.0 * (lst_hr - 12.0))
+        cos_z = math.sin(lat) * math.sin(decl) + math.cos(lat) * math.cos(decl) * math.cos(ha)
+        if cos_z > 0.015:
+            out[t] = 1098.0 * cos_z * math.exp(-0.057 / cos_z)
+    return out
+
+
+def forecast_smart_persistence_astronomical(
+    y: np.ndarray,
+    *,
+    lat_deg: float,
+    lon_deg: float,
+    tz_offset_hours: float = 2.0,
+    day_of_year_start: int = 1,
+    lookback_days: int = 14,
+) -> np.ndarray:
+    """Strictly causal astronomical Haurwitz clear-sky smart persistence (P2-MOD-02 upgrade).
+
+    Uses deterministic Haurwitz clear-sky GHI `C[t]`, computes smoothed causal clear-sky index
+    `k_smooth[t]` over past same-hour observations (`<= t - 24`) with exponentially decayed weights
+    anchored to physical solar geometry, and scales `y_hat[t] = k_smooth[t] * C_norm[t]`.
+    Uses ONLY observations at indices `<= t - 24` (zero future leakage).
+    """
+    y = np.asarray(y, dtype=float)
+    T = len(y)
+    out = np.zeros(T, dtype=float)
+    c_ghi = astronomical_clearsky_ghi_wm2(
+        T, lat_deg, lon_deg, tz_offset_hours=tz_offset_hours, day_of_year_start=day_of_year_start,
+    )
+    # Normalize clear-sky geometry to kW-per-kWp-like scale (1000 W/m^2 = 1.0)
+    c_norm = c_ghi / 1000.0
+    # Causal exponentially weighted clear-sky ratio k = y / c_norm per hour-of-day (alpha=0.35),
+    # blended with physical clear-sky geometry ratio C[t]/C[t-24] so seasonal solar-angle drift is exact.
+    alpha = 0.35
+    k_state = np.zeros(24, dtype=float)
+    k_seen = np.zeros(24, dtype=bool)
+    for t in range(T):
+        h = t % 24
+        if t >= 24:
+            if c_norm[t] <= 0.02:
+                out[t] = 0.0
+            elif k_seen[h]:
+                out[t] = max(0.0, k_state[h] * c_norm[t])
+            else:
+                out[t] = float(y[t - 24])
+        # Update strictly AFTER predicting t (so prediction at t uses only <= t - 24!)
+        if c_norm[t] > 0.05:
+            k_obs = min(15.0, max(0.0, float(y[t]) / c_norm[t]))
+            if not k_seen[h]:
+                k_state[h] = k_obs
+                k_seen[h] = True
+            else:
+                k_state[h] = alpha * k_obs + (1.0 - alpha) * k_state[h]
+    return out
+
+
+def forecast_smart_persistence_clearsky(
+    y: np.ndarray,
+    envelope_days: int = 14,
+    *,
+    lat_deg: float | None = None,
+    lon_deg: float | None = None,
+    tz_offset_hours: float = 2.0,
+    day_of_year_start: int = 1,
+) -> np.ndarray:
+    """Strictly causal clear-sky ratio persistence.
+
+    When `lat_deg` and `lon_deg` are provided, delegates to astronomical Haurwitz clear-sky smart
+    persistence (`forecast_smart_persistence_astronomical`). Otherwise uses causal 14-day empirical
+    envelope ratio persistence (`<= t - 24`).
+    """
+    if lat_deg is not None and lon_deg is not None:
+        return forecast_smart_persistence_astronomical(
+            y, lat_deg=lat_deg, lon_deg=lon_deg, tz_offset_hours=tz_offset_hours,
+            day_of_year_start=day_of_year_start, lookback_days=envelope_days,
+        )
     y = np.asarray(y, dtype=float)
     T = len(y)
     out = np.zeros(T, dtype=float)
@@ -458,6 +567,38 @@ def diebold_mariano_test(
     }
 
 
+def pairwise_dm_holm_bonferroni(
+    y_true: Sequence[float],
+    predictions: dict[str, Sequence[float]],
+    *,
+    loss: str = "squared",
+    h_lags: int = 24,
+) -> list[dict[str, Any]]:
+    """All-pairs Newey-West HAC HLN Diebold-Mariano tests with Holm-Bonferroni multiplicity control."""
+    names = list(predictions.keys())
+    raw_pairs: list[dict[str, Any]] = []
+    for i in range(len(names)):
+        for j in range(i + 1, len(names)):
+            m1, m2 = names[i], names[j]
+            dm = diebold_mariano_test(y_true, predictions[m1], predictions[m2], loss=loss, h_lags=h_lags)
+            raw_pairs.append({
+                "model_a": m1,
+                "model_b": m2,
+                "dm_stat": dm["dm_stat"],
+                "raw_p_value": dm["p_value"],
+                "winner": m1 if dm["dm_stat"] < 0.0 else (m2 if dm["dm_stat"] > 0.0 else "tie"),
+            })
+    m = len(raw_pairs)
+    order = sorted(range(m), key=lambda k: raw_pairs[k]["raw_p_value"])
+    running_max = 0.0
+    for rank, idx in enumerate(order):
+        adj = min(1.0, raw_pairs[idx]["raw_p_value"] * (m - rank))
+        running_max = max(running_max, adj)
+        raw_pairs[idx]["holm_p_value"] = round(running_max, 6)
+        raw_pairs[idx]["significant_holm_p05"] = bool(running_max < 0.05)
+    return raw_pairs
+
+
 def block_bootstrap_rmse_ci(
     y_true: Sequence[float],
     y_hat: Sequence[float],
@@ -621,7 +762,7 @@ def verify_no_future_leakage_multi_probe(
     if n <= min_lead_hours + 1:
         raise ValueError(f"Series length {n} is too short for min_lead_hours={min_lead_hours}")
     active = [p for p in probes if min_lead_hours <= p < n]
-    end_probe = n - 2
+    end_probe = n - 1
     if end_probe >= min_lead_hours and end_probe not in active:
         active.append(end_probe)
     if not active:

@@ -859,8 +859,13 @@ def _solve_two_stage_stochastic_block(
     cfg: LPDispatchConfig,
     *,
     e_terminal_min: float | None = None,
+    use_milp: bool = False,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Two-stage scenario LP over [0..H-1] with non-anticipative first-stage battery control on [0..step-1]."""
+    """Two-stage scenario LP/MILP over [0..H-1] with non-anticipative first-stage battery control on [0..step-1].
+
+    When `use_milp=True` (auto-enabled on negative tariffs), adds binary charge/discharge mutual-exclusion
+    variables `u[s, t] in {0, 1}` solved via HiGHS `scipy.optimize.milp` to prevent simultaneous ch/dis.
+    """
     S = len(pv_scenarios)
     H = len(ld_fc)
     dt = cfg.dt_hours
@@ -875,17 +880,17 @@ def _solve_two_stage_stochastic_block(
         max_reach = min(e_max, soc_init_kwh + H * cfg.p_max_kw * cfg.eta_ch * dt)
         e_term = min(max_reach, max(e_min, e_terminal_min))
 
-    # Variables: per scenario s in 0..S-1, block of 6*H variables:
-    # (P_imp, P_exp, P_ch, P_dis, E, P_curt)
-    block = 6 * H
+    block = 7 * H if use_milp else 6 * H
     n_vars = S * block
     c = np.zeros(n_vars, dtype=float)
-    bounds: list[tuple[float | None, float | None]] = []
+    lb_list: list[float] = []
+    ub_list: list[float] = []
 
     rows: list[int] = []
     cols: list[int] = []
     vals: list[float] = []
-    b_eq: list[float] = []
+    c_lb: list[float] = []
+    c_ub: list[float] = []
     row_id = 0
 
     for s in range(S):
@@ -898,56 +903,90 @@ def _solve_two_stage_stochastic_block(
         c[off + 3 * H:off + 4 * H] = ws * (w_dis + 1e-6) * dt
         c[off + 5 * H:off + 6 * H] = ws * 1e-8 * dt
 
-        bounds.extend([(0.0, cfg.grid_max_kw)] * H)
-        bounds.extend([(0.0, exp_cap)] * H)
-        bounds.extend([(0.0, cfg.p_max_kw)] * H)
-        bounds.extend([(0.0, cfg.p_max_kw)] * H)
-        soc_b = [(e_min, e_max)] * H
+        lb_list.extend([0.0] * H + [0.0] * H + [0.0] * H + [0.0] * H + [e_min] * H + [0.0] * H)
+        ub_list.extend(
+            [cfg.grid_max_kw] * H
+            + [exp_cap] * H
+            + [cfg.p_max_kw] * H
+            + [cfg.p_max_kw] * H
+            + [e_max] * H
+            + [float(pv_s[t]) if cfg.allow_pv_curtailment else 0.0 for t in range(H)]
+        )
         if e_term is not None:
-            soc_b[-1] = (e_term, e_max)
-        bounds.extend(soc_b)
-        bounds.extend([(0.0, float(pv_s[t])) if cfg.allow_pv_curtailment else (0.0, 0.0) for t in range(H)])
+            lb_list[off + 5 * H - 1] = e_term
+        if use_milp:
+            lb_list.extend([0.0] * H)
+            ub_list.extend([1.0] * H)
 
         for t in range(H):
-            # Power balance
             rows.extend([row_id] * 5)
             cols.extend([off + t, off + H + t, off + 2 * H + t, off + 3 * H + t, off + 5 * H + t])
             vals.extend([1.0, -1.0, -1.0, 1.0, -1.0])
-            b_eq.append(float(ld_fc[t] - pv_s[t]))
+            rhs = float(ld_fc[t] - pv_s[t])
+            c_lb.append(rhs)
+            c_ub.append(rhs)
             row_id += 1
 
-            # SOC dynamics
             rows.extend([row_id] * 3)
             cols.extend([off + 4 * H + t, off + 2 * H + t, off + 3 * H + t])
             vals.extend([1.0, -cfg.eta_ch * dt, dt / cfg.eta_dis])
             if t == 0:
-                b_eq.append(soc_init_kwh)
+                c_lb.append(soc_init_kwh)
+                c_ub.append(soc_init_kwh)
             else:
                 rows.append(row_id)
                 cols.append(off + 4 * H + (t - 1))
                 vals.append(-1.0)
-                b_eq.append(0.0)
+                c_lb.append(0.0)
+                c_ub.append(0.0)
             row_id += 1
 
-        # Non-anticipativity on first-stage battery control: s == 0 for k in 0..k_lock-1
+            if use_milp:
+                rows.extend([row_id, row_id])
+                cols.extend([off + 2 * H + t, off + 6 * H + t])
+                vals.extend([1.0, -cfg.p_max_kw])
+                c_lb.append(-np.inf)
+                c_ub.append(0.0)
+                row_id += 1
+                rows.extend([row_id, row_id])
+                cols.extend([off + 3 * H + t, off + 6 * H + t])
+                vals.extend([1.0, cfg.p_max_kw])
+                c_lb.append(-np.inf)
+                c_ub.append(cfg.p_max_kw)
+                row_id += 1
+
         if s > 0:
             for k in range(k_lock):
                 rows.extend([row_id, row_id])
                 cols.extend([2 * H + k, off + 2 * H + k])
                 vals.extend([1.0, -1.0])
-                b_eq.append(0.0)
+                c_lb.append(0.0)
+                c_ub.append(0.0)
                 row_id += 1
 
                 rows.extend([row_id, row_id])
                 cols.extend([3 * H + k, off + 3 * H + k])
                 vals.extend([1.0, -1.0])
-                b_eq.append(0.0)
+                c_lb.append(0.0)
+                c_ub.append(0.0)
                 row_id += 1
 
-    A_eq = sparse.csc_matrix((vals, (rows, cols)), shape=(row_id, n_vars))
-    res = linprog(c, A_eq=A_eq, b_eq=np.asarray(b_eq, dtype=float), bounds=bounds, method="highs")
+    A = sparse.csc_matrix((vals, (rows, cols)), shape=(row_id, n_vars))
+    if use_milp:
+        integ = np.zeros(n_vars, dtype=int)
+        for s in range(S):
+            off = s * block
+            integ[off + 6 * H:off + 7 * H] = 1
+        res = milp(
+            c=c,
+            integrality=integ,
+            bounds=Bounds(np.asarray(lb_list, dtype=float), np.asarray(ub_list, dtype=float)),
+            constraints=LinearConstraint(A, np.asarray(c_lb, dtype=float), np.asarray(c_ub, dtype=float)),
+        )
+    else:
+        res = linprog(c, A_eq=A, b_eq=np.asarray(c_lb, dtype=float), bounds=list(zip(lb_list, ub_list)), method="highs")
     if not res.success:
-        raise RuntimeError(f"Stochastic two-stage HiGHS LP failed: {res.message}")
+        raise RuntimeError(f"Stochastic two-stage HiGHS solver failed: {res.message}")
     x = res.x
     return np.maximum(0.0, x[2 * H:2 * H + k_lock]), np.maximum(0.0, x[3 * H:3 * H + k_lock])
 
@@ -965,6 +1004,7 @@ def solve_stochastic_scenario_mpc(
     horizon_hours: int = 24,
     step_hours: int = 6,
     load_forecast_kw: Sequence[float] | None = None,
+    use_milp: bool | None = None,
 ) -> dict[str, Any]:
     """Two-Stage Scenario-Based Stochastic / Robust MPC over causal P10/P50/P90 PV forecasts.
 
@@ -1020,8 +1060,10 @@ def solve_stochastic_scenario_mpc(
             )
 
         term_floor = e_init_global if (cfg.terminal_soc_gte_init and h_end == T) else None
+        sub_milp = bool(np.any(c_imp[t0:h_end] < 0.0)) if use_milp is None else bool(use_milp)
         p_ch_plan, p_dis_plan = _solve_two_stage_stochastic_block(
-            scens, scenario_weights, ld_fc, c_imp[t0:h_end], soc, step_hours, cfg, e_terminal_min=term_floor,
+            scens, scenario_weights, ld_fc, c_imp[t0:h_end], soc, step_hours, cfg,
+            e_terminal_min=term_floor, use_milp=sub_milp,
         )
         exec_steps = min(step_hours, h_len)
         for k in range(exec_steps):
@@ -1062,6 +1104,8 @@ def solve_stochastic_scenario_mpc(
         "total_import_kwh": round(tot_imp, 2),
         "total_export_kwh": round(tot_exp, 2),
         "total_curtailment_kwh": round(tot_curt, 2),
+        "total_unserved_kwh": round(tot_unserved, 2),
+        "total_excess_spill_kwh": round(tot_spill, 2),
         "total_charge_kwh": round(tot_ch, 2),
         "total_discharge_kwh": round(tot_dis, 2),
         "final_soc_kwh": round(soc, 4),
@@ -1085,7 +1129,7 @@ def solve_heuristic_self_consumption_dispatch(
     w_ch, w_dis = cfg.wear_weights()
     soc = min(cfg.cap_kwh * cfg.soc_max_frac, max(cfg.cap_kwh * cfg.soc_min_frac, cfg.cap_kwh * cfg.soc_init_frac))
 
-    tot_imp = tot_exp = tot_ch = tot_dis = tot_curt = net_bill = peak_imp = max_pb_err = 0.0
+    tot_imp = tot_exp = tot_ch = tot_dis = tot_curt = tot_unserved = tot_spill = net_bill = peak_imp = max_pb_err = 0.0
     for t in range(T):
         net = float(pv[t] - load[t])
         p_ch_cmd = net if net >= 0.0 else 0.0
@@ -1100,6 +1144,8 @@ def solve_heuristic_self_consumption_dispatch(
         tot_ch += p_ch * dt
         tot_dis += p_dis * dt
         tot_curt += p_curt * dt
+        tot_unserved += unserved_kw * dt
+        tot_spill += spill_kw * dt
         net_bill += step_bill
 
     demand_charge = peak_imp * cfg.demand_charge_zar_per_kw
@@ -1117,6 +1163,8 @@ def solve_heuristic_self_consumption_dispatch(
         "total_import_kwh": round(tot_imp, 2),
         "total_export_kwh": round(tot_exp, 2),
         "total_curtailment_kwh": round(tot_curt, 2),
+        "total_unserved_kwh": round(tot_unserved, 2),
+        "total_excess_spill_kwh": round(tot_spill, 2),
         "total_charge_kwh": round(tot_ch, 2),
         "total_discharge_kwh": round(tot_dis, 2),
         "final_soc_kwh": round(soc, 4),
@@ -1145,7 +1193,7 @@ def solve_rule_based_tou_dispatch(
     soc = min(cfg.cap_kwh * cfg.soc_max_frac, max(cfg.cap_kwh * cfg.soc_min_frac, cfg.cap_kwh * cfg.soc_init_frac))
     target_e = cfg.cap_kwh * min(cfg.soc_max_frac, max(cfg.soc_min_frac, offpeak_target_soc_frac))
 
-    tot_imp = tot_exp = tot_ch = tot_dis = tot_curt = net_bill = peak_imp = max_pb_err = 0.0
+    tot_imp = tot_exp = tot_ch = tot_dis = tot_curt = tot_unserved = tot_spill = net_bill = peak_imp = max_pb_err = 0.0
     for t in range(T):
         rate = float(c_imp[t])
         net = float(pv[t] - load[t])
@@ -1173,6 +1221,8 @@ def solve_rule_based_tou_dispatch(
         tot_ch += p_ch * dt
         tot_dis += p_dis * dt
         tot_curt += p_curt * dt
+        tot_unserved += unserved_kw * dt
+        tot_spill += spill_kw * dt
         net_bill += step_bill
 
     demand_charge = peak_imp * cfg.demand_charge_zar_per_kw
@@ -1190,6 +1240,8 @@ def solve_rule_based_tou_dispatch(
         "total_import_kwh": round(tot_imp, 2),
         "total_export_kwh": round(tot_exp, 2),
         "total_curtailment_kwh": round(tot_curt, 2),
+        "total_unserved_kwh": round(tot_unserved, 2),
+        "total_excess_spill_kwh": round(tot_spill, 2),
         "total_charge_kwh": round(tot_ch, 2),
         "total_discharge_kwh": round(tot_dis, 2),
         "final_soc_kwh": round(soc, 4),

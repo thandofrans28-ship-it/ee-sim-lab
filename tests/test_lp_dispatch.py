@@ -175,6 +175,20 @@ class TestLPDispatch(unittest.TestCase):
         self.assertEqual(stoch["status"], "stochastic_mpc_realized")
         self.assertLess(stoch["max_power_balance_err_kw"], 1e-9)
         self.assertAlmostEqual(stoch["max_simultaneous_ch_dis_kw"], 0.0, places=9)
+        self.assertIn("total_unserved_kwh", stoch)
+        self.assertIn("total_excess_spill_kwh", stoch)
+
+        # Pass-4: Negative-tariff auto-MILP inside two-stage stochastic MPC enforces 0.0 kW simultaneous ch/dis
+        tar_neg = tariffs[:48].copy()
+        tar_neg[(hr[:48] >= 11) & (hr[:48] <= 14)] = -1.50
+        cfg_neg = LPDispatchConfig(cap_kwh=10.0, p_max_kw=5.0, wear_cost_zar_per_kwh=0.0, terminal_soc_gte_init=False)
+        stoch_neg = solve_stochastic_scenario_mpc(
+            pv[:48], load[:48], tar_neg,
+            np.maximum(0.0, pv_fc[:48] * 0.7), pv_fc[:48], pv_fc[:48] * 1.3,
+            cfg_neg, scenario_weights=(0.25, 0.50, 0.25), horizon_hours=24, step_hours=6, use_milp=True,
+        )
+        self.assertAlmostEqual(stoch_neg["max_simultaneous_ch_dis_kw"], 0.0, places=9)
+        self.assertLess(stoch_neg["max_power_balance_err_kw"], 1e-9)
 
     def test_demand_charge_reduces_peak_import(self):
         from ee_sim_lab.lp_dispatch import LPDispatchConfig, eskom_tou_import_tariffs, solve_lp_optimal_dispatch

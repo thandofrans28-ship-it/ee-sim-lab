@@ -15,9 +15,9 @@ Executes on authorised GitHub Actions Ubuntu runner (R0.00, public repo free run
    - 8 strictly causal 24h-lead models (`persistence_24h`, `seasonal_7d`, `smart_persistence`, `ma_7d`, `ewma_a035`,
      `walk_forward_ridge` [night-masked SVD], `walk_forward_gbr`, `walk_forward_quantile_p50`) + hour-conditioned
      exact finite-sample conformal 80% PI + native Quantile GBR P10–P90 PI.
-   - Multi-probe 24h-lead leakage verification across ALL 8 models, Diebold-Mariano HAC p-values,
-     24h Moving-Block Bootstrap 95% CIs, per-year (2022/2023/2024) breakdown, 10% missing-data sensor outage test,
-     and darkest-10%-cloudy-days extreme-weather stress slice.
+   - Multi-probe 24h-lead leakage verification across ALL models, pairwise Holm-Bonferroni Diebold-Mariano HAC,
+     non-overlapping 24h daily-block Bootstrap 95% CIs, astronomical Haurwitz clear-sky smart persistence ablation,
+     per-year (2022/2023/2024) breakdown, 10% missing-data sensor outage test, and darkest-10%-cloudy-days stress slice.
 3. Study 3 (Divisions 06, 08, 14 — §VII Energy Optimisation Grand Challenge & MAJ-03/MAJ-05 Remediation):
    - Full 8-forecaster + `perfect_24h_mpc` + `two_stage_stochastic_mpc` + `robust_downside_mpc` + `rule_based_tou` +
      `greedy` + `perfect_lp` comparison across 3 SA cities (`Johannesburg`, `Cape Town`, `Durban`) with realistic
@@ -40,7 +40,7 @@ import time
 
 import numpy as np
 
-from ee_sim_lab.annual_twin import fetch_open_meteo_hourly_weather
+from ee_sim_lab.annual_twin import AnnualTwinConfig, fetch_open_meteo_hourly_weather, run_annual_digital_twin
 from ee_sim_lab.forecasting_lab import (
     conformalized_quantile_intervals,
     evaluate_forecast,
@@ -48,11 +48,13 @@ from ee_sim_lab.forecasting_lab import (
     forecast_ma_7d,
     forecast_persistence_24h,
     forecast_seasonal_7d,
+    forecast_smart_persistence_astronomical,
     forecast_smart_persistence_clearsky,
     forecast_walk_forward_gbr,
     forecast_walk_forward_quantile_gbr,
     forecast_walk_forward_ridge,
     inject_missing_and_impute_causal,
+    pairwise_dm_holm_bonferroni,
     rolling_conformal_intervals,
     verify_no_future_leakage_multi_probe,
 )
@@ -324,6 +326,15 @@ def study_1_pybamm_full_validation() -> dict:
             q25 = float(sol_ok.cycles[-1].steps[0]["Discharge capacity [A.h]"].entries[-1])
             sv = sol_ok.summary_variables
             sv_keys = set(getattr(sv, "all_variables", []))
+            # Dynamic key resolution for PyBaMM 26.12 molar / Ah plating & SEI loss variables (zero null keys!)
+            plating_key = next(
+                (k for k in sorted(sv_keys) if "plating" in k.lower() and ("loss of" in k.lower()) and ("[a.h]" in k.lower() or "[mol]" in k.lower())),
+                None,
+            )
+            sei_key = next(
+                (k for k in sorted(sv_keys) if "sei" in k.lower() and "crack" not in k.lower() and ("loss of" in k.lower()) and ("[a.h]" in k.lower() or "[mol]" in k.lower())),
+                None,
+            )
             coupled_runs.append({
                 "temp_c": temp_c,
                 "status": "verified",
@@ -332,12 +343,55 @@ def study_1_pybamm_full_validation() -> dict:
                 "capacity_fade_25cycles_pct": round(100.0 * (q1 - q25) / max(q1, 1e-9), 4),
                 "lli_pct_cycle25": _last_sv(sv, sv_keys, "Loss of lithium inventory [%]"),
                 "lam_neg_pct_cycle25": _last_sv(sv, sv_keys, "Loss of active material in negative electrode [%]"),
-                "loss_to_plating_mol_cycle25": _last_sv(sv, sv_keys, "Loss of lithium to lithium plating [mol]"),
-                "loss_to_sei_mol_cycle25": _last_sv(sv, sv_keys, "Loss of lithium to SEI [mol]"),
+                "loss_to_plating_key": plating_key,
+                "loss_to_plating_cycle25": _last_sv(sv, sv_keys, plating_key) if plating_key else None,
+                "loss_to_sei_key": sei_key,
+                "loss_to_sei_cycle25": _last_sv(sv, sv_keys, sei_key) if sei_key else None,
             })
         except Exception as exc:
             coupled_runs.append({"temp_c": temp_c, "status": "failed", "error": f"{type(exc).__name__}: {str(exc)[:180]}"})
     out["okane2022_coupled_dfn_thermal_25cycles"] = coupled_runs
+
+    # --- 1G. Non-Isothermal Lumped-Thermal OKane2022 DFN vs Isothermal (15C, 25C, 40C ambient, 15 cycles) ---
+    lumped_runs = []
+    for temp_c in (15.0, 25.0, 40.0):
+        try:
+            p_th = pybamm.ParameterValues("OKane2022")
+            p_th["Ambient temperature [K]"] = 273.15 + temp_c
+            p_th["Initial temperature [K]"] = 273.15 + temp_c
+            m_th = pybamm.lithium_ion.DFN({
+                "thermal": "lumped",
+                "SEI": "solvent-diffusion limited",
+                "SEI porosity change": "true",
+                "lithium plating": "partially reversible",
+                "lithium plating porosity change": "true",
+                "particle mechanics": ("swelling and cracking", "swelling only"),
+                "SEI on cracks": "true",
+                "loss of active material": "stress-driven",
+            })
+            sim_th = pybamm.Simulation(m_th, parameter_values=p_th, experiment=pybamm.Experiment([cycle_def] * 15))
+            sol_th = sim_th.solve(initial_soc=1.0)
+            q1 = float(sol_th.cycles[0].steps[0]["Discharge capacity [A.h]"].entries[-1])
+            q15 = float(sol_th.cycles[-1].steps[0]["Discharge capacity [A.h]"].entries[-1])
+            t_entries = sol_th["Volume-averaged cell temperature [K]"].entries - 273.15
+            max_t_c = float(np.max(t_entries))
+            sv_t = sol_th.summary_variables
+            sv_tk = set(getattr(sv_t, "all_variables", []))
+            lumped_runs.append({
+                "ambient_temp_c": temp_c,
+                "status": "verified",
+                "cycles": 15,
+                "max_cell_temp_c": round(max_t_c, 3),
+                "peak_self_heating_delta_k": round(max_t_c - temp_c, 3),
+                "cycle_1_ah": round(q1, 4),
+                "cycle_15_ah": round(q15, 4),
+                "capacity_fade_15cycles_pct": round(100.0 * (q1 - q15) / max(q1, 1e-9), 4),
+                "lli_pct_cycle15": _last_sv(sv_t, sv_tk, "Loss of lithium inventory [%]"),
+                "lam_neg_pct_cycle15": _last_sv(sv_t, sv_tk, "Loss of active material in negative electrode [%]"),
+            })
+        except Exception as exc:
+            lumped_runs.append({"ambient_temp_c": temp_c, "status": "failed", "error": f"{type(exc).__name__}: {str(exc)[:180]}"})
+    out["okane2022_nonisothermal_lumped_dfn_15cycles"] = lumped_runs
     return out
 
 
@@ -397,12 +451,16 @@ def study_2_and_3_forecasting_and_optimisation_grand_challenge() -> tuple[dict, 
         t_cell = temp + (45.0 - 20.0) / 800.0 * ghi
         pv_kw = np.maximum(0.0, 8.0 * (ghi / 1000.0) * (1.0 - 0.004 * (t_cell - 25.0)) * 0.85)
 
-        # Multi-probe strict 24h-lead leakage check across ALL 8 models on Johannesburg 150-day slice
+        # Multi-probe strict 24h-lead leakage check across ALL 9 models (incl. astronomical clear-sky) on JHB 150d slice
         if city == "Johannesburg":
             probe_y = pv_kw[: 24 * 150]
             probes = (24 * 30 + 5, 24 * 45 + 11, 24 * 120 + 13)
             for fname, fn in point_forecasters.items():
                 leakage_audit[fname] = verify_no_future_leakage_multi_probe(fn, probe_y, probes=probes, min_lead_hours=24)
+            leakage_audit["smart_persistence_astro"] = verify_no_future_leakage_multi_probe(
+                lambda a, la=lat, lo=lon: forecast_smart_persistence_astronomical(a, lat_deg=la, lon_deg=lo),
+                probe_y, probes=probes, min_lead_hours=24,
+            )
             leakage_audit["walk_forward_quantile_p50"] = verify_no_future_leakage_multi_probe(
                 lambda a: forecast_walk_forward_quantile_gbr(a, refit_every_hours=24 * 90, max_iter=50)[1],
                 probe_y, probes=probes, min_lead_hours=24,
@@ -411,6 +469,7 @@ def study_2_and_3_forecasting_and_optimisation_grand_challenge() -> tuple[dict, 
         preds_map: dict[str, np.ndarray] = {}
         for fname, fn in point_forecasters.items():
             preds_map[fname] = fn(pv_kw)
+        preds_map["smart_persistence_astro"] = forecast_smart_persistence_astronomical(pv_kw, lat_deg=lat, lon_deg=lon)
         q10, q50, q90 = forecast_walk_forward_quantile_gbr(pv_kw, refit_every_hours=24 * 30, rolling_window_hours=24 * 120, max_iter=50)
         # P2-MOD-04 FIX: Conformalized Quantile Regression (CQR) calibrates P10-P90 intervals to ~80% daytime!
         cqr_lo, cqr_hi = conformalized_quantile_intervals(pv_kw, q10, q90, lookback_days=30, alpha=0.20)
@@ -464,13 +523,20 @@ def study_2_and_3_forecasting_and_optimisation_grand_challenge() -> tuple[dict, 
 
         best_rmse = min(fc_metrics.keys(), key=lambda k: fc_metrics[k]["rmse_kw"])
         best_mae = min(fc_metrics.keys(), key=lambda k: fc_metrics[k]["mae_kw"])
-        city_summaries.append({
+        city_entry = {
             "city": city, "years": list(years), "total_hours": int(len(pv_kw)),
             "best_rmse_forecaster": best_rmse, "best_mae_forecaster": best_mae,
             "per_year_rmse_kw": per_year_rmse,
             "extreme_darkest_10pct_days_rmse_kw": extreme_cloud_rmse,
             "metrics": fc_metrics,
-        })
+        }
+        if city in ("Johannesburg", "Cape Town", "Durban"):
+            top_models = {
+                m: preds_map[m][eval_start:]
+                for m in ("walk_forward_ridge", "walk_forward_gbr", "ewma_a035", "ma_7d", "smart_persistence_astro", "persistence_24h")
+            }
+            city_entry["pairwise_dm_holm_bonferroni_rmse"] = pairwise_dm_holm_bonferroni(pv_kw[eval_start:], top_models, loss="squared", h_lags=24)
+        city_summaries.append(city_entry)
 
         # Cache full 2024 slice (with precomputed strictly-causal forecasts from 3-year run!) for Study 3
         if city in ("Johannesburg", "Cape Town", "Durban"):
@@ -622,6 +688,11 @@ def study_2_and_3_forecasting_and_optimisation_grand_challenge() -> tuple[dict, 
     milp_nc = solve_milp_optimal_dispatch(pv_n, ld_n, tar_n, cfg_nocurt)
     milp_c = solve_milp_optimal_dispatch(pv_n, ld_n, tar_n, cfg_curt)
     milp_cw = solve_milp_optimal_dispatch(pv_n, ld_n, tar_n, cfg_curt_wear)
+    stoch_neg_milp = solve_stochastic_scenario_mpc(
+        pv_n, ld_n, tar_n,
+        np.maximum(0.0, pv_n * 0.7), pv_n, pv_n * 1.3,
+        cfg_curt_wear, scenario_weights=(0.25, 0.50, 0.25), horizon_hours=24, step_hours=6, use_milp=True,
+    )
 
     study_3 = {
         "multi_city_8_forecaster_and_stochastic_mpc": opt_by_city,
@@ -666,6 +737,13 @@ def study_2_and_3_forecasting_and_optimisation_grand_challenge() -> tuple[dict, 
                 "total_curtailment_kwh": milp_cw["total_curtailment_kwh"],
                 "max_simultaneous_ch_dis_kw": milp_cw["max_simultaneous_ch_dis_kw"],
                 "note": "Above break-even wear (> R0.1463/kWh), inter-temporal loss burning ceases (charge drops 29.0 -> 19.0 kWh AC = 2 full 8.95 kWh arbitrage cycles + load support).",
+            },
+            "stochastic_mpc_negative_tariff_milp": {
+                "net_bill_zar": stoch_neg_milp["net_bill_zar"],
+                "total_lifecycle_cost_zar": stoch_neg_milp["total_lifecycle_cost_zar"],
+                "total_charge_kwh": stoch_neg_milp["total_charge_kwh"],
+                "max_simultaneous_ch_dis_kw": stoch_neg_milp["max_simultaneous_ch_dis_kw"],
+                "max_power_balance_err_kw": stoch_neg_milp["max_power_balance_err_kw"],
             },
         },
     }
@@ -730,18 +808,115 @@ def study_4_ieee_33bus_and_30bus_pandapower_crossval() -> dict:
     }
 
 
+def study_5_twenty_year_sa_climate_atlas() -> dict:
+    """Study 5 (Stretch Goal §VIII): 20-Year Historical SA Climate & Energy Atlas (2005-2024, 5 Climate Zones = 100 City-Years = 876,600h)."""
+    import hashlib
+    import urllib.request
+
+    anchor_cities = {
+        "Johannesburg": (-26.2041, 28.0473),
+        "Cape Town": (-33.9249, 18.4241),
+        "Durban": (-29.8587, 31.0218),
+        "Upington": (-28.4478, 21.2561),
+        "East London": (-33.0153, 27.9116),
+    }
+    results = []
+    total_hours = 0
+    for city, (lat, lon) in anchor_cities.items():
+        url = (
+            f"https://archive-api.open-meteo.com/v1/archive?latitude={lat}&longitude={lon}"
+            "&start_date=2005-01-01&end_date=2024-12-31"
+            "&hourly=shortwave_radiation,temperature_2m&timezone=Africa%2FJohannesburg"
+        )
+        raw = None
+        for attempt in range(1, 5):
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": "ee-sim-lab-olympus-20yr"})
+                raw = urllib.request.urlopen(req, timeout=60).read()
+                break
+            except Exception:
+                if attempt == 4:
+                    raise
+                time.sleep(2.5 * attempt)
+        sha = hashlib.sha256(raw).hexdigest()
+        payload = json.loads(raw.decode("utf-8"))
+        times = payload["hourly"]["time"]
+        ghi_raw = payload["hourly"]["shortwave_radiation"]
+        tmp_raw = payload["hourly"]["temperature_2m"]
+        n_miss_ghi = sum(1 for v in ghi_raw if v is None)
+        n_miss_tmp = sum(1 for v in tmp_raw if v is None)
+        ghi = [0.0 if v is None else float(v) for v in ghi_raw]
+        tmp = [20.0 if v is None else float(v) for v in tmp_raw]
+        total_hours += len(times)
+
+        by_year: dict[int, tuple[list[float], list[float]]] = {}
+        for ts, g, tp in zip(times, ghi, tmp):
+            yr = int(ts[:4])
+            by_year.setdefault(yr, ([], []))
+            by_year[yr][0].append(g)
+            by_year[yr][1].append(tp)
+
+        yearly = []
+        yrs_list, ghi_yr_list, lole_yr_list = [], [], []
+        for yr in sorted(by_year.keys()):
+            g_yr, t_yr = by_year[yr]
+            twin = run_annual_digital_twin(
+                AnnualTwinConfig(pv_kwp=8.0, bess_kwh=10.0, stages_outage_hours_per_day=4),
+                ghi_w_m2=g_yr, temp_c=t_yr,
+            )
+            ann_ghi_kwh_m2 = round(sum(g_yr) / 1000.0, 2)
+            lole_h = round(float(twin["lole_hours_per_year"]), 2)
+            yrs_list.append(float(yr))
+            ghi_yr_list.append(ann_ghi_kwh_m2)
+            lole_yr_list.append(lole_h)
+            yearly.append({"year": yr, "hours": len(g_yr), "annual_ghi_kwh_m2": ann_ghi_kwh_m2, "lole_hours": lole_h})
+
+        yrs_arr = np.asarray(yrs_list, dtype=float)
+        ghi_arr = np.asarray(ghi_yr_list, dtype=float)
+        lole_arr = np.asarray(lole_yr_list, dtype=float)
+        slope_ghi = float(np.polyfit(yrs_arr - yrs_arr.mean(), ghi_arr, 1)[0])
+        slope_lole = float(np.polyfit(yrs_arr - yrs_arr.mean(), lole_arr, 1)[0])
+        worst_yr = max(yearly, key=lambda x: x["lole_hours"])
+        best_yr = min(yearly, key=lambda x: x["lole_hours"])
+        results.append({
+            "city": city, "years_covered": "2005-2024", "n_years": len(yearly),
+            "total_hours": len(times), "missing_ghi": n_miss_ghi, "missing_temp": n_miss_tmp,
+            "sha256_prefix": sha[:16],
+            "mean_annual_ghi_kwh_m2": round(float(ghi_arr.mean()), 2),
+            "ghi_cv_pct": round(100.0 * float(ghi_arr.std(ddof=1) / ghi_arr.mean()), 3),
+            "ghi_trend_pct_per_decade": round(100.0 * (slope_ghi * 10.0) / float(ghi_arr.mean()), 3),
+            "mean_lole_hours": round(float(lole_arr.mean()), 2),
+            "lole_min_max_hours": [best_yr["lole_hours"], worst_yr["lole_hours"]],
+            "best_reliability_year": best_yr["year"],
+            "worst_reliability_year": worst_yr["year"],
+            "lole_trend_hours_per_decade": round(slope_lole * 10.0, 2),
+            "yearly_series": yearly,
+        })
+        time.sleep(0.3)
+
+    return {
+        "years": "2005-2024",
+        "cities_evaluated": len(results),
+        "total_city_years": sum(r["n_years"] for r in results),
+        "total_hours_evaluated": total_hours,
+        "city_climate_summaries": results,
+    }
+
+
 def main() -> None:
     t_start = time.time()
     s1 = study_1_pybamm_full_validation()
     s2, s3 = study_2_and_3_forecasting_and_optimisation_grand_challenge()
     s4 = study_4_ieee_33bus_and_30bus_pandapower_crossval()
+    s5 = study_5_twenty_year_sa_climate_atlas()
     report = {
-        "suite": "Operation Olympus Infinity — Wave 2 Full Institutional Validation",
+        "suite": "Operation Olympus Infinity — Pass 4 Full Institutional Validation (incl. 20-Year SA Climate Atlas)",
         "elapsed_seconds": round(time.time() - t_start, 2),
         "study_1_pybamm_validation": s1,
         "study_2_forecasting_30_city_years": s2,
         "study_3_energy_optimisation_grand_challenge": s3,
         "study_4_ieee_33bus_30bus_crossval": s4,
+        "study_5_twenty_year_sa_climate_atlas": s5,
     }
     out_path = pathlib.Path("olympus_infinity_wave2_results.json")
     out_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
