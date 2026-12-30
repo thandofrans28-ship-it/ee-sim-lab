@@ -44,7 +44,7 @@
   <main class="wrap">
     <header>
       <h1>EE Sim Lab — Scientific Research Explorer</h1>
-      <p class="sub">Independently verified results from GitHub Actions Ubuntu CI (Run <code>52579190945</code>): 10 SA Cities &times; 3 Years (263,040h ERA5), Stochastic MPC, PyBaMM 26.12.1.0 Electrochemistry &amp; IEEE 33-Bus vs pandapower 3.5.6.</p>
+      <p class="sub">Independently verified results from GitHub Actions Ubuntu CI (Run <code>52721307349</code>): 10 SA Cities &times; 3 Years (263,040h ERA5), 20-Year SA Climate Atlas (876,600h), Stochastic MILP/MPC, PyBaMM 26.12.1.0 Electrochemistry &amp; IEEE 33-Bus vs pandapower 3.5.6.</p>
     </header>
 
     <nav class="tabs" role="tablist" aria-label="Research Modules">
@@ -60,7 +60,7 @@
         <label for="citySel">South African City (2022&ndash;2024, 26,304h ERA5):
           <select id="citySel"></select>
         </label>
-        <span class="sub">8/8 Causal Forecasters Passed Multi-Probe 24h Leakage Audit &middot; 0 Missing ERA5 Hours</span>
+        <span class="sub">9/9 Causal Forecasters Passed Multi-Probe + Final-Index (n-1) 24h Leakage Audit &middot; 0 Missing ERA5 Hours</span>
       </div>
       <div class="grid">
         <div class="card"><div class="k">Best RMSE Model</div><div class="v" id="fcBestRmse" style="color:var(--cyan)">Ridge</div></div>
@@ -71,7 +71,7 @@
       <div class="card">
         <div class="k" style="margin-bottom:10px">Day-Ahead (24h Lead) Forecast RMSE Comparison (kW, lower is better)</div>
         <div id="fcBars"></div>
-        <p class="note">Hour-of-day conditioned Angelopoulos-Bates conformal intervals restored daytime 80% coverage from ~60% pooled under-coverage to 77.3%&ndash;80.6% across all 70 city&times;model runs (Ridge 79.4%&ndash;80.6%; CQR 77.2%&ndash;79.5%). Under 10% sensor outages (JHB), GBR RMSE changed by &minus;1.95% (0.5443 &rarr; 0.5337 kW) while Ridge degraded +0.58%.</p>
+        <p class="note">Hour-of-day conditioned Angelopoulos-Bates conformal intervals restored daytime 80% coverage from ~60% pooled under-coverage to 77.3%&ndash;80.6% across all 80 non-CQR city&times;model runs (Ridge 79.4%&ndash;80.6%; CQR 77.2%&ndash;79.5%). Under 10% sensor outages (JHB), GBR RMSE changed by &minus;1.95% (0.5443 &rarr; 0.5337 kW) while Ridge degraded +0.58%.</p>
       </div>
     </section>
 

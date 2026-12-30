@@ -756,7 +756,7 @@ def verify_no_future_leakage_multi_probe(
     """Run strict 24h-lead perturbation checks across multiple non-midnight, refit-boundary & end-of-series probes.
 
     P2-MOD-01 FIX: Raises ValueError if zero probes execute (prevents vacuous True on short series)
-    and automatically includes a late end-of-series probe `len(y) - 2` to catch late-activating leaks.
+    and automatically includes a final end-of-series probe `len(y) - 1` to catch late-activating leaks.
     """
     n = len(y)
     if n <= min_lead_hours + 1:
