@@ -27,8 +27,13 @@ from dataclasses import dataclass
 from typing import Any, Sequence
 
 import numpy as np
-from scipy import sparse
-from scipy.optimize import Bounds, LinearConstraint, linprog, milp
+
+try:
+    from scipy import sparse
+    from scipy.optimize import Bounds, LinearConstraint, linprog, milp
+except ImportError:  # pragma: no cover - optional for pure-NumPy greedy/TOU/tariff usage
+    sparse = None  # type: ignore[assignment]
+    Bounds = LinearConstraint = linprog = milp = None  # type: ignore[assignment]
 
 
 @dataclass(frozen=True)

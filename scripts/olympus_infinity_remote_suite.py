@@ -861,15 +861,20 @@ def study_5_twenty_year_sa_climate_atlas() -> dict:
         for yr in sorted(by_year.keys()):
             g_yr, t_yr = by_year[yr]
             twin = run_annual_digital_twin(
-                AnnualTwinConfig(pv_kwp=8.0, bess_kwh=10.0, stages_outage_hours_per_day=4),
-                ghi_w_m2=g_yr, temp_c=t_yr,
+                AnnualTwinConfig(pv_peak_kw=8.0, bess_cap_kwh=15.0, load_shedding_stage=4, seed=42),
+                weather={"source": f"open_meteo_era5_{city}_{yr}", "ghi_w_m2": g_yr, "temp_c": t_yr},
             )
             ann_ghi_kwh_m2 = round(sum(g_yr) / 1000.0, 2)
-            lole_h = round(float(twin["lole_hours_per_year"]), 2)
+            lole_h = round(float(twin["reliability"]["lole_hours_per_year"]), 2)
+            ibt_npv = round(float(twin["tariff_comparison"]["municipal_residential_ibt"]["npv_zar"]), 2)
+            tou_npv = round(float(twin["tariff_comparison"]["eskom_megaflex_tou"]["npv_zar"]), 2)
             yrs_list.append(float(yr))
             ghi_yr_list.append(ann_ghi_kwh_m2)
             lole_yr_list.append(lole_h)
-            yearly.append({"year": yr, "hours": len(g_yr), "annual_ghi_kwh_m2": ann_ghi_kwh_m2, "lole_hours": lole_h})
+            yearly.append({
+                "year": yr, "hours": len(g_yr), "annual_ghi_kwh_m2": ann_ghi_kwh_m2,
+                "lole_hours": lole_h, "ibt_npv_zar": ibt_npv, "tou_npv_zar": tou_npv,
+            })
 
         yrs_arr = np.asarray(yrs_list, dtype=float)
         ghi_arr = np.asarray(ghi_yr_list, dtype=float)
