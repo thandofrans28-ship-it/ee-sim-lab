@@ -84,6 +84,12 @@ print("Collapse margin:", find_ieee_33bus_collapse_load_factor(variant="baran_wu
 
 ---
 
+## Research Studies
+
+- [Rooftop PV + battery hosting capacity on an Eastern Cape LV feeder](studies/sa-feeder-hosting-capacity/) — simulated CIGRE LV benchmark in `pandapower` with East London 2024 ERA5 irradiance (Open-Meteo). All results are simulated, not measured.
+
+---
+
 ## Citation, Architecture & Governance
 
 If you use `ee-sim-lab` in coursework or reproducible research, please cite via [`CITATION.cff`](CITATION.cff) (or `.zenodo.json`).
