@@ -7,6 +7,7 @@ anywhere deterministically and can be cross-validated against pandapower / MATPO
 
 from __future__ import annotations
 
+import cmath
 import math
 from dataclasses import dataclass
 from typing import Sequence
@@ -23,6 +24,8 @@ class BusSpec:
     q_gen_pu: float = 0.0
     p_load_pu: float = 0.0
     q_load_pu: float = 0.0
+    g_shunt_pu: float = 0.0  # bus shunt conductance (p.u.)
+    b_shunt_pu: float = 0.0  # bus shunt susceptance (p.u.); + = capacitor
 
 
 @dataclass(frozen=True)
@@ -32,6 +35,8 @@ class BranchSpec:
     r_pu: float
     x_pu: float
     b_shunt_pu: float = 0.0
+    tap: float = 1.0  # off-nominal turns ratio on the from_bus side (MATPOWER convention); 1.0 = nominal
+    shift_deg: float = 0.0  # phase shift (degrees), positive advances from-side angle
 
 
 def _solve_linear(A: list[list[float]], b: list[float]) -> list[float]:
@@ -54,17 +59,41 @@ def _solve_linear(A: list[list[float]], b: list[float]) -> list[float]:
     return [M[i][n] for i in range(n)]
 
 
-def build_ybus(n_bus: int, branches: Sequence[BranchSpec]) -> list[list[complex]]:
+def _branch_admittances(br: BranchSpec) -> tuple[complex, complex, complex, complex]:
+    """Two-port admittances (Yff, Yft, Ytf, Ytt) of a branch with optional tap and phase shift.
+
+    With t = tap * exp(j * shift) on the from side (MATPOWER convention):
+        Yff = (y + jb/2) / |t|^2,  Ytt = y + jb/2,  Yft = -y / conj(t),  Ytf = -y / t
+    For tap = 1 and shift = 0 this reduces to the plain pi-model.
+    """
+    y = 1.0 / complex(br.r_pu, br.x_pu)
+    b_half = complex(0.0, br.b_shunt_pu / 2.0)
+    if br.tap <= 0:
+        raise ValueError("branch tap must be positive")
+    t = br.tap * cmath.exp(1j * math.radians(br.shift_deg))
+    yff = (y + b_half) / (abs(t) ** 2)
+    ytt = y + b_half
+    yft = -y / t.conjugate()
+    ytf = -y / t
+    return yff, yft, ytf, ytt
+
+
+def build_ybus(
+    n_bus: int,
+    branches: Sequence[BranchSpec],
+    buses: Sequence[BusSpec] | None = None,
+) -> list[list[complex]]:
     Y = [[0j for _ in range(n_bus)] for _ in range(n_bus)]
     for br in branches:
-        z = complex(br.r_pu, br.x_pu)
-        y = 1.0 / z
-        b_half = complex(0.0, br.b_shunt_pu / 2.0)
+        yff, yft, ytf, ytt = _branch_admittances(br)
         i, j = br.from_bus, br.to_bus
-        Y[i][i] += y + b_half
-        Y[j][j] += y + b_half
-        Y[i][j] -= y
-        Y[j][i] -= y
+        Y[i][i] += yff
+        Y[j][j] += ytt
+        Y[i][j] += yft
+        Y[j][i] += ytf
+    if buses is not None:
+        for k, b in enumerate(buses):
+            Y[k][k] += complex(b.g_shunt_pu, b.b_shunt_pu)
     return Y
 
 
@@ -117,7 +146,7 @@ def solve_ac_newton_raphson(
 ) -> dict:
     """Full polar AC Newton-Raphson power flow solver."""
     n = len(buses)
-    Y = build_ybus(n, branches)
+    Y = build_ybus(n, branches, buses)
     G = [[Y[i][j].real for j in range(n)] for i in range(n)]
     B = [[Y[i][j].imag for j in range(n)] for i in range(n)]
 
@@ -199,10 +228,9 @@ def solve_ac_newton_raphson(
         i, j = br.from_bus, br.to_bus
         vi = complex(V[i] * math.cos(theta[i]), V[i] * math.sin(theta[i]))
         vj = complex(V[j] * math.cos(theta[j]), V[j] * math.sin(theta[j]))
-        y = 1.0 / complex(br.r_pu, br.x_pu)
-        b_half = complex(0.0, br.b_shunt_pu / 2.0)
-        i_ij = (vi - vj) * y + vi * b_half
-        i_ji = (vj - vi) * y + vj * b_half
+        yff, yft, ytf, ytt = _branch_admittances(br)
+        i_ij = vi * yff + vj * yft
+        i_ji = vi * ytf + vj * ytt
         s_ij = vi * i_ij.conjugate()
         s_ji = vj * i_ji.conjugate()
         p_loss = s_ij.real + s_ji.real

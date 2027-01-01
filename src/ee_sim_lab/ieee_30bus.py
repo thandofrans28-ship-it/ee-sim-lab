@@ -1,6 +1,7 @@
 """IEEE 30-Bus Transmission Benchmark Network (100 MVA base) for ee-sim-lab.
 
-Standard IEEE 30-bus test case (Alsac & Stott / MATPOWER case30 nominal taps)
+Standard IEEE 30-bus test case (standard data with off-nominal transformer taps
+0.978, 0.969, 0.932, 0.968 and bus shunts 19 MVAr at bus 10 and 4.3 MVAr at bus 24)
 solved via pure-Python polar AC Newton-Raphson and DC linearized power flow.
 """
 
@@ -13,7 +14,7 @@ def ieee_30bus_benchmark() -> tuple[list[BusSpec], list[BranchSpec]]:
     """Return (buses, branches) for the standard 30-bus, 41-branch IEEE test system."""
     buses = [
         BusSpec(0, "Bus 1 Slack", "SLACK", v_pu=1.060, angle_rad=0.0),
-        BusSpec(1, "Bus 2 Gen", "PV", v_pu=1.043, p_gen_pu=0.40, p_load_pu=0.217, q_load_pu=0.127),
+        BusSpec(1, "Bus 2 Gen", "PV", v_pu=1.045, p_gen_pu=0.40, p_load_pu=0.217, q_load_pu=0.127),
         BusSpec(2, "Bus 3", "PQ", p_load_pu=0.024, q_load_pu=0.012),
         BusSpec(3, "Bus 4", "PQ", p_load_pu=0.076, q_load_pu=0.016),
         BusSpec(4, "Bus 5 Gen", "PV", v_pu=1.010, p_load_pu=0.942, q_load_pu=0.190),
@@ -21,7 +22,7 @@ def ieee_30bus_benchmark() -> tuple[list[BusSpec], list[BranchSpec]]:
         BusSpec(6, "Bus 7", "PQ", p_load_pu=0.228, q_load_pu=0.109),
         BusSpec(7, "Bus 8 Gen", "PV", v_pu=1.010, p_load_pu=0.300, q_load_pu=0.300),
         BusSpec(8, "Bus 9", "PQ"),
-        BusSpec(9, "Bus 10", "PQ", p_load_pu=0.058, q_load_pu=0.020),
+        BusSpec(9, "Bus 10", "PQ", p_load_pu=0.058, q_load_pu=0.020, b_shunt_pu=0.19),
         BusSpec(10, "Bus 11 Gen", "PV", v_pu=1.082),
         BusSpec(11, "Bus 12", "PQ", p_load_pu=0.112, q_load_pu=0.075),
         BusSpec(12, "Bus 13 Gen", "PV", v_pu=1.071),
@@ -35,7 +36,7 @@ def ieee_30bus_benchmark() -> tuple[list[BusSpec], list[BranchSpec]]:
         BusSpec(20, "Bus 21", "PQ", p_load_pu=0.175, q_load_pu=0.112),
         BusSpec(21, "Bus 22", "PQ"),
         BusSpec(22, "Bus 23", "PQ", p_load_pu=0.032, q_load_pu=0.016),
-        BusSpec(23, "Bus 24", "PQ", p_load_pu=0.087, q_load_pu=0.067),
+        BusSpec(23, "Bus 24", "PQ", p_load_pu=0.087, q_load_pu=0.067, b_shunt_pu=0.043),
         BusSpec(24, "Bus 25", "PQ"),
         BusSpec(25, "Bus 26", "PQ", p_load_pu=0.035, q_load_pu=0.023),
         BusSpec(26, "Bus 27", "PQ"),
@@ -54,11 +55,11 @@ def ieee_30bus_benchmark() -> tuple[list[BusSpec], list[BranchSpec]]:
         BranchSpec(4, 6, 0.0460, 0.1160, 0.0204),
         BranchSpec(5, 6, 0.0267, 0.0820, 0.0170),
         BranchSpec(5, 7, 0.0120, 0.0420, 0.0090),
-        BranchSpec(5, 8, 0.0000, 0.2080, 0.0000),
-        BranchSpec(5, 9, 0.0000, 0.5560, 0.0000),
+        BranchSpec(5, 8, 0.0000, 0.2080, 0.0000, tap=0.978),
+        BranchSpec(5, 9, 0.0000, 0.5560, 0.0000, tap=0.969),
         BranchSpec(8, 10, 0.0000, 0.2080, 0.0000),
         BranchSpec(8, 9, 0.0000, 0.1100, 0.0000),
-        BranchSpec(3, 11, 0.0000, 0.2560, 0.0000),
+        BranchSpec(3, 11, 0.0000, 0.2560, 0.0000, tap=0.932),
         BranchSpec(11, 12, 0.0000, 0.1400, 0.0000),
         BranchSpec(11, 13, 0.1231, 0.2559, 0.0000),
         BranchSpec(11, 14, 0.0662, 0.1304, 0.0000),
@@ -79,7 +80,7 @@ def ieee_30bus_benchmark() -> tuple[list[BusSpec], list[BranchSpec]]:
         BranchSpec(23, 24, 0.1885, 0.3292, 0.0000),
         BranchSpec(24, 25, 0.2544, 0.3800, 0.0000),
         BranchSpec(24, 26, 0.1093, 0.2087, 0.0000),
-        BranchSpec(27, 26, 0.0000, 0.3960, 0.0000),
+        BranchSpec(27, 26, 0.0000, 0.3960, 0.0000, tap=0.968),
         BranchSpec(26, 28, 0.2198, 0.4153, 0.0000),
         BranchSpec(26, 29, 0.3202, 0.6027, 0.0000),
         BranchSpec(28, 29, 0.2399, 0.4533, 0.0000),
