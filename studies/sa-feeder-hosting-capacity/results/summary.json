@@ -1,0 +1,152 @@
+{
+  "location": {
+    "name": "East London, Eastern Cape, South Africa",
+    "lat": -33.0153,
+    "lon": 27.9116,
+    "elevation_m": 43.0
+  },
+  "solar_resource_2024_open_meteo": {
+    "hours": 8784,
+    "annual_ghi_kwh_m2": 1722.2,
+    "annual_pv_yield_kwh_per_kwp": 1600.1,
+    "capacity_factor_pct": 18.22,
+    "peak_ghi_date": "2024-12-14",
+    "peak_day_ghi_kwh_m2": 8.77,
+    "peak_day_yield_kwh_per_kwp": 6.43,
+    "clearsky_dec21_yield_kwh_per_kwp": 6.11
+  },
+  "baseline_0pct_pv": {
+    "v_min_pu": 0.9169,
+    "v_max_pu": 0.9944,
+    "max_trafo_loading_pct": 84.73,
+    "daily_losses_kwh": 114.84,
+    "loss_pct_of_load": 2.27,
+    "daily_load_kwh": 5054.65
+  },
+  "case_100pct_pv_no_bess_peak2024": {
+    "v_min_pu": 0.9169,
+    "v_max_pu": 1.0387,
+    "max_trafo_loading_pct": 84.73,
+    "max_line_loading_pct": 31.72,
+    "daily_losses_kwh": 101.47,
+    "loss_pct_of_load": 2.01,
+    "max_reverse_flow_kw": 278.36
+  },
+  "case_100pct_pv_bess2_peak2024": {
+    "v_min_pu": 0.9223,
+    "v_max_pu": 1.0359,
+    "max_trafo_loading_pct": 79.39,
+    "max_line_loading_pct": 29.66,
+    "daily_losses_kwh": 65.48,
+    "loss_pct_of_load": 1.3,
+    "max_reverse_flow_kw": 258.87
+  },
+  "case_100pct_pv_no_bess_winter2024": {
+    "date": "2024-06-21",
+    "v_max_pu": 1.0251,
+    "max_trafo_loading_pct": 84.73,
+    "daily_losses_kwh": 103.67
+  },
+  "hosting_capacity_kwp": {
+    "open_meteo_peak2024": {
+      "pf1.00_bess0": {
+        "hc_105pu_kwp": 591.6,
+        "hc_110pu_kwp": 700.0,
+        "hc_thermal_trafo_kwp": 700.0,
+        "hc_thermal_line_kwp": 700.0
+      },
+      "pf1.00_bess1": {
+        "hc_105pu_kwp": 591.6,
+        "hc_110pu_kwp": 700.0,
+        "hc_thermal_trafo_kwp": 700.0,
+        "hc_thermal_line_kwp": 700.0
+      },
+      "pf1.00_bess2": {
+        "hc_105pu_kwp": 615.7,
+        "hc_110pu_kwp": 700.0,
+        "hc_thermal_trafo_kwp": 700.0,
+        "hc_thermal_line_kwp": 700.0
+      },
+      "pf1.00_bess3": {
+        "hc_105pu_kwp": 659.3,
+        "hc_110pu_kwp": 700.0,
+        "hc_thermal_trafo_kwp": 700.0,
+        "hc_thermal_line_kwp": 700.0
+      },
+      "pf0.95_bess0": {
+        "hc_105pu_kwp": 700.0,
+        "hc_110pu_kwp": 700.0,
+        "hc_thermal_trafo_kwp": 689.3,
+        "hc_thermal_line_kwp": 700.0
+      },
+      "pf0.95_bess1": {
+        "hc_105pu_kwp": 700.0,
+        "hc_110pu_kwp": 700.0,
+        "hc_thermal_trafo_kwp": 689.3,
+        "hc_thermal_line_kwp": 700.0
+      },
+      "pf0.95_bess2": {
+        "hc_105pu_kwp": 700.0,
+        "hc_110pu_kwp": 700.0,
+        "hc_thermal_trafo_kwp": 691.9,
+        "hc_thermal_line_kwp": 700.0
+      },
+      "pf0.95_bess3": {
+        "hc_105pu_kwp": 700.0,
+        "hc_110pu_kwp": 700.0,
+        "hc_thermal_trafo_kwp": 700.0,
+        "hc_thermal_line_kwp": 700.0
+      }
+    },
+    "clearsky_dec21": {
+      "pf1.00_bess0": {
+        "hc_105pu_kwp": 637.3,
+        "hc_110pu_kwp": 700.0,
+        "hc_thermal_trafo_kwp": 700.0,
+        "hc_thermal_line_kwp": 700.0
+      },
+      "pf1.00_bess1": {
+        "hc_105pu_kwp": 637.3,
+        "hc_110pu_kwp": 700.0,
+        "hc_thermal_trafo_kwp": 700.0,
+        "hc_thermal_line_kwp": 700.0
+      },
+      "pf1.00_bess2": {
+        "hc_105pu_kwp": 650.5,
+        "hc_110pu_kwp": 700.0,
+        "hc_thermal_trafo_kwp": 700.0,
+        "hc_thermal_line_kwp": 700.0
+      },
+      "pf1.00_bess3": {
+        "hc_105pu_kwp": 700.0,
+        "hc_110pu_kwp": 700.0,
+        "hc_thermal_trafo_kwp": 700.0,
+        "hc_thermal_line_kwp": 700.0
+      },
+      "pf0.95_bess0": {
+        "hc_105pu_kwp": 700.0,
+        "hc_110pu_kwp": 700.0,
+        "hc_thermal_trafo_kwp": 700.0,
+        "hc_thermal_line_kwp": 700.0
+      },
+      "pf0.95_bess1": {
+        "hc_105pu_kwp": 700.0,
+        "hc_110pu_kwp": 700.0,
+        "hc_thermal_trafo_kwp": 700.0,
+        "hc_thermal_line_kwp": 700.0
+      },
+      "pf0.95_bess2": {
+        "hc_105pu_kwp": 700.0,
+        "hc_110pu_kwp": 700.0,
+        "hc_thermal_trafo_kwp": 700.0,
+        "hc_thermal_line_kwp": 700.0
+      },
+      "pf0.95_bess3": {
+        "hc_105pu_kwp": 700.0,
+        "hc_110pu_kwp": 700.0,
+        "hc_thermal_trafo_kwp": 700.0,
+        "hc_thermal_line_kwp": 700.0
+      }
+    }
+  }
+}

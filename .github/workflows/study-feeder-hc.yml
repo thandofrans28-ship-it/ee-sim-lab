@@ -1,0 +1,38 @@
+name: Study — SA Feeder Hosting Capacity
+
+on:
+  push:
+    paths:
+      - "studies/sa-feeder-hosting-capacity/**"
+      - ".github/workflows/study-feeder-hc.yml"
+  pull_request:
+    paths:
+      - "studies/sa-feeder-hosting-capacity/**"
+      - ".github/workflows/study-feeder-hc.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: studies/sa-feeder-hosting-capacity
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: studies/sa-feeder-hosting-capacity/pyproject.toml
+
+      - name: Install study requirements
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Run study pytest
+        run: pytest -v
