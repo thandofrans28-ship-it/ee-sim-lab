@@ -1,7 +1,7 @@
 /* The page is a circuit board: solder-mask green, white silkscreen, gold pads. */
 @font-face{font-family:"Libre Franklin";src:url(fonts/LibreFranklin-Regular.ttf);font-weight:100 599;font-display:swap}
 @font-face{font-family:"Libre Franklin";src:url(fonts/LibreFranklin-Bold.ttf);font-weight:600 900;font-display:swap}
-:root{--mask:#0a4636;--deep:#06332a;--trace:#12604a;--silk:#f2f7f3;--soft:#b4d2c5;--gold:#f0c04a;--ink:#10231c;--red:#ff7a66}
+:root{--mask:#0a4636;--deep:#06332a;--trace:#12604a;--silk:#f2f7f3;--soft:#c8e0d6;--gold:#f0c04a;--ink:#10231c;--red:#ff7a66}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html{background:var(--mask);color-scheme:dark}
