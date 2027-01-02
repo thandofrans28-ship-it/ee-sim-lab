@@ -48,7 +48,8 @@ def ieee_9bus_wscc() -> tuple[list[BusSpec], list[BranchSpec]]:
 
 
 def ieee_14bus_benchmark() -> tuple[list[BusSpec], list[BranchSpec]]:
-    """IEEE 14-bus transmission benchmark (100 MVA base, nominal tap ratios)."""
+    """IEEE 14-bus transmission benchmark (100 MVA base), standard data: off-nominal taps
+    0.978 (4-7), 0.969 (4-9), 0.932 (5-6) and 19 MVAr shunt capacitor at bus 9."""
     buses = [
         BusSpec(0, "Bus 1 Slack", "SLACK", v_pu=1.060, angle_rad=0.0),
         BusSpec(1, "Bus 2 Gen", "PV", v_pu=1.045, p_gen_pu=0.40, p_load_pu=0.217, q_load_pu=0.127),
@@ -58,7 +59,7 @@ def ieee_14bus_benchmark() -> tuple[list[BusSpec], list[BranchSpec]]:
         BusSpec(5, "Bus 6 Cond", "PV", v_pu=1.070, p_load_pu=0.112, q_load_pu=0.075),
         BusSpec(6, "Bus 7", "PQ"),
         BusSpec(7, "Bus 8 Cond", "PV", v_pu=1.090),
-        BusSpec(8, "Bus 9", "PQ", p_load_pu=0.295, q_load_pu=0.166),
+        BusSpec(8, "Bus 9", "PQ", p_load_pu=0.295, q_load_pu=0.166, b_shunt_pu=0.19),
         BusSpec(9, "Bus 10", "PQ", p_load_pu=0.090, q_load_pu=0.058),
         BusSpec(10, "Bus 11", "PQ", p_load_pu=0.035, q_load_pu=0.018),
         BusSpec(11, "Bus 12", "PQ", p_load_pu=0.061, q_load_pu=0.016),
@@ -73,9 +74,9 @@ def ieee_14bus_benchmark() -> tuple[list[BusSpec], list[BranchSpec]]:
         BranchSpec(1, 4, 0.05695, 0.17388, 0.0346),
         BranchSpec(2, 3, 0.06701, 0.17103, 0.0128),
         BranchSpec(3, 4, 0.01335, 0.04211, 0.0),
-        BranchSpec(3, 6, 0.0, 0.20912, 0.0),
-        BranchSpec(3, 8, 0.0, 0.55618, 0.0),
-        BranchSpec(4, 5, 0.0, 0.25202, 0.0),
+        BranchSpec(3, 6, 0.0, 0.20912, 0.0, tap=0.978),
+        BranchSpec(3, 8, 0.0, 0.55618, 0.0, tap=0.969),
+        BranchSpec(4, 5, 0.0, 0.25202, 0.0, tap=0.932),
         BranchSpec(5, 10, 0.09498, 0.19890, 0.0),
         BranchSpec(5, 11, 0.12291, 0.25581, 0.0),
         BranchSpec(5, 12, 0.06615, 0.13027, 0.0),
@@ -98,7 +99,7 @@ def solve_fast_decoupled_xb(
 ) -> dict:
     """Stott & Alsac Fast Decoupled Load Flow (XB variant) for differential validation vs NR."""
     n = len(buses)
-    Y = build_ybus(n, branches)
+    Y = build_ybus(n, branches, buses)
     G = [[Y[i][j].real for j in range(n)] for i in range(n)]
     B = [[Y[i][j].imag for j in range(n)] for i in range(n)]
 

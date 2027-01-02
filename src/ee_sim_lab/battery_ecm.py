@@ -90,8 +90,15 @@ def simulate_thevenin_profile(
         p_heat = (current * current * params.r0_ohm) + ((v_rc * v_rc) / params.r1_ohm if params.r1_ohm > 0 else 0.0)
         e_heat_wh += (p_heat * dt_s) / 3600.0
 
-    total_internal = abs(e_out_wh) + e_heat_wh
-    eff_pct = (abs(e_out_wh) / total_internal * 100.0) if total_internal > 0 else 100.0
+    # Discharge (net energy delivered > 0): eta = E_delivered / (E_delivered + E_heat).
+    # Charge (net energy delivered < 0): the terminal energy includes the heat, so the
+    # energy stored chemically is |E_terminal| - E_heat and eta = (|E_terminal| - E_heat) / |E_terminal|.
+    if e_out_wh >= 0.0:
+        total_internal = e_out_wh + e_heat_wh
+        eff_pct = (e_out_wh / total_internal * 100.0) if total_internal > 0 else 100.0
+    else:
+        e_in_wh = -e_out_wh
+        eff_pct = max(0.0, (e_in_wh - e_heat_wh) / e_in_wh * 100.0)
     return ECMStepSummary(
         final_soc=soc,
         min_voltage_v=min_v,

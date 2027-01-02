@@ -53,9 +53,17 @@ def solve_three_bus_dc_opf(spec: ThreeBusOPFSpec) -> dict:
     # f12*x12 + f23*x23 - f13*x13 = 0, with f13 + f12 = P1 and f23 - f12 = P2
     # => f12*(x12 + x23 + x13) = x13*P1 - x23*P2  => f12 = (x13*P1 - x23*P2) / (x12+x13+x23). Exact!
 
-    # Assume c1 <= c2 (cheap at bus 1). Unconstrained optimum maximizes P1:
-    p1_unc = min(spec.p1_max_mw, spec.demand_bus3_mw)
-    p2_unc = spec.demand_bus3_mw - p1_unc
+    # Merit order: the cheaper generator is dispatched first (ties keep the historical
+    # preference for bus 1). Previously bus 1 was always assumed cheapest.
+    d = spec.demand_bus3_mw
+    if spec.c2_zar_per_mwh < spec.c1_zar_per_mwh:
+        p2_unc = min(spec.p2_max_mw, d)
+        p1_unc = d - p2_unc
+    else:
+        p1_unc = min(spec.p1_max_mw, d)
+        p2_unc = d - p1_unc
+    if p1_unc > spec.p1_max_mw + 1e-9 or p2_unc > spec.p2_max_mw + 1e-9:
+        raise ValueError("Infeasible: demand exceeds total installed generation capacity")
     f12_unc = a1 * p1_unc + a2 * p2_unc
 
     congested = False
@@ -63,7 +71,13 @@ def solve_three_bus_dc_opf(spec: ThreeBusOPFSpec) -> dict:
         p1, p2 = p1_unc, p2_unc
         f12 = f12_unc
         # Marginal generator sets uniform LMP across all 3 buses
-        lmp = spec.c1_zar_per_mwh if p2 <= 1e-9 else spec.c2_zar_per_mwh
+        # The marginal unit is the one that is running but not at its maximum.
+        if p1 > 1e-9 and p2 > 1e-9:
+            lmp = max(spec.c1_zar_per_mwh, spec.c2_zar_per_mwh)
+        elif p2 <= 1e-9:
+            lmp = spec.c1_zar_per_mwh
+        else:
+            lmp = spec.c2_zar_per_mwh
         lmp1 = lmp2 = lmp3 = lmp
         mu_12 = 0.0
     else:
