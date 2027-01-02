@@ -24,6 +24,41 @@ def _build_grid_availability(n_steps: int, outage_windows_h: list[tuple[float, f
     return avail
 
 
+def _pv_and_load_kw(t_mid: float, pv_peak_kw: float) -> tuple[float, float]:
+    # Johannesburg clear-sky PV profile (sunrise 06:00, sunset 18:00, temp derate 0.88)
+    if 6.0 <= t_mid <= 18.0:
+        irrad = math.sin(math.pi * (t_mid - 6.0) / 12.0) ** 1.15
+        pv_kw = pv_peak_kw * 0.88 * irrad
+    else:
+        pv_kw = 0.0
+
+    # SA commercial/residential diurnal load profile (kW)
+    base_kw = 1.6
+    morning_peak = 2.8 * math.exp(-0.5 * ((t_mid - 7.5) / 1.4) ** 2)
+    midday_work = 2.4 * math.exp(-0.5 * ((t_mid - 13.0) / 2.8) ** 2)
+    evening_peak = 4.6 * math.exp(-0.5 * ((t_mid - 19.5) / 1.8) ** 2)
+    return pv_kw, base_kw + morning_peak + midday_work + evening_peak
+
+
+def _outage_reserve_kwh(grid_up: list[int], params: dict[str, float]) -> list[float]:
+    """Battery energy above SOC_min needed at the start of each step for the outages still to come."""
+    n_steps = len(grid_up)
+    dt_h = 24.0 / n_steps
+    p_max = params["bess_p_max_kw"]
+    usable = (params["soc_max"] - params["soc_min"]) * params["bess_cap_kwh"]
+    reserve = [0.0] * (n_steps + 1)
+    for k in reversed(range(n_steps)):
+        pv_kw, load_kw = _pv_and_load_kw((k + 0.5) * dt_h, params["pv_peak_kw"])
+        net_kw = pv_kw - load_kw
+        need = reserve[k + 1]
+        if net_kw >= 0.0:
+            need -= min(net_kw, p_max) * params["eta_chg"] * dt_h
+        elif grid_up[k] == 0:
+            need += min(-net_kw, p_max) / params["eta_dis"] * dt_h
+        reserve[k] = min(max(need, 0.0), usable)
+    return reserve
+
+
 def _simulate_scenario(
     name: str,
     outage_windows_h: list[tuple[float, float]],
@@ -41,6 +76,7 @@ def _simulate_scenario(
     eta_dis = params["eta_dis"]
 
     grid_up = _build_grid_availability(n_steps, outage_windows_h)
+    reserve = _outage_reserve_kwh(grid_up, params)
 
     soc = soc_init
     times_h: list[float] = []
@@ -69,19 +105,7 @@ def _simulate_scenario(
         t_mid = (k + 0.5) * dt_h
         times_h.append(round(t, 2))
 
-        # Johannesburg clear-sky PV profile (sunrise 06:00, sunset 18:00, temp derate 0.88)
-        if 6.0 <= t_mid <= 18.0:
-            irrad = math.sin(math.pi * (t_mid - 6.0) / 12.0) ** 1.15
-            pv_kw = pv_peak_kw * 0.88 * irrad
-        else:
-            pv_kw = 0.0
-
-        # SA commercial/residential diurnal load profile (kW)
-        base_kw = 1.6
-        morning_peak = 2.8 * math.exp(-0.5 * ((t_mid - 7.5) / 1.4) ** 2)
-        midday_work = 2.4 * math.exp(-0.5 * ((t_mid - 13.0) / 2.8) ** 2)
-        evening_peak = 4.6 * math.exp(-0.5 * ((t_mid - 19.5) / 1.8) ** 2)
-        load_kw = base_kw + morning_peak + midday_work + evening_peak
+        pv_kw, load_kw = _pv_and_load_kw(t_mid, pv_peak_kw)
 
         # Baseline unserved energy without BESS
         if grid_up[k] == 0:
@@ -103,8 +127,10 @@ def _simulate_scenario(
             curtail = net_kw - bess_chg_ac
         else:
             deficit_kw = -net_kw
-            # Discharge BESS to cover deficit (priority during load-shedding & evening peak)
+            # Discharge BESS to cover deficit; while the grid is up, keep what the coming outages need
             max_e_out_dc = (soc - soc_min) * bess_cap_kwh
+            if grid_up[k] == 1:
+                max_e_out_dc -= reserve[k + 1]
             max_p_dis_ac = min(bess_p_max_kw, (max_e_out_dc * eta_dis) / dt_h)
             bess_dis_ac = min(deficit_kw, max(0.0, max_p_dis_ac))
             soc -= (bess_dis_ac / eta_dis) * dt_h / bess_cap_kwh
@@ -258,6 +284,8 @@ def run_simulation(params: dict[str, Any] | None = None) -> dict[str, Any]:
         "assumptions": [
             "Johannesburg clear-sky solar profile with 12% thermal/soiling derate.",
             "Constant bidirectional inverter efficiency (94% charge, 94% discharge, 88.36% RTE).",
+            "Controller knows the published load-shedding schedule and the day's PV and load exactly (no forecast error).",
+            "One day only, starting at 55% charge and ending at the 15% minimum: a second such day starting at 15% would not be fully covered.",
             "15-minute quasi-steady-state dispatch resolution (96 steps/day).",
         ],
         "metrics": {

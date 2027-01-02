@@ -9,22 +9,23 @@ header{max-width:1160px;margin:0 auto 28px}h1{margin:0 0 8px;font-size:28px}
 .card{background:#161b22;border:1px solid #30363d;border-radius:12px;padding:18px}
 .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:12px}
 .id{color:#58a6ff;font-family:monospace}.badge{background:#1f6feb;color:#fff;padding:2px 8px;border-radius:999px;font-weight:700}
+.badge.bad{background:#b62324}.fail{color:#ff9492;font-size:13px;margin:0 0 10px}
 h2{font-size:16px;margin:0 0 10px}pre{background:#0d1117;padding:10px;border-radius:8px;overflow:auto;font-size:11px;max-height:190px;margin:0}
 </style></head><body>
 <header><h1>EE Sim Lab — TITAN 10-Simulation Portfolio</h1>
-<p class="sub">Simulation-based only · Independently validated: 10/10 PASS · Reproducible Python 3.12 models</p></header>
-<main class="grid"><article class="card"><div class="top"><span class="id">01_solar_bess_microgrid</span><span class="badge">VALIDATED</span></div><h2>PV + BESS Microgrid Dispatch (Eskom Stage 4 &amp; 6)</h2><pre>{
+<p class="sub">Simulation-based only · 10 of 10 pass their own built-in checks, not checked by anyone else · Reproducible Python 3.12 models</p></header>
+<main class="grid"><article class="card"><div class="top"><span class="id">01_solar_bess_microgrid</span><span class="badge">OWN CHECK PASSED</span></div><h2>PV + BESS Microgrid Dispatch (Eskom Stage 4 &amp; 6)</h2><pre>{
   &quot;id&quot;: &quot;01_solar_bess_microgrid&quot;,
   &quot;title&quot;: &quot;PV + BESS Microgrid Dispatch (Eskom Stage 4 &amp; 6)&quot;,
   &quot;domain&quot;: &quot;Microgrids &amp; Energy Storage&quot;,
   &quot;standard&quot;: &quot;NRS 097-2-1 / IEEE 1547&quot;,
-  &quot;summary&quot;: &quot;15 kWp PV + 30 kWh BESS achieves 96.55% load survivability under Stage 4 and 92.24% under Stage 6 (reducing unserved energy from 25.95 kWh to 6.6531 kWh).&quot;,
+  &quot;summary&quot;: &quot;15 kWp PV + 30 kWh BESS achieves 100.0% load survivability under Stage 4 and 100.0% under Stage 6 (reducing unserved energy from 25.95 kWh to 0.0 kWh).&quot;,
   &quot;parameters&quot;: {
     &quot;n_steps&quot;: 96,
     &quot;pv_peak_kw&quot;: 15.0,
     &quot;bess_cap_kwh&quot;: 30.0,
     &quot;bess_p_max_kw&quot;: 10.0,
-    &quot;soc_mi</pre></article><article class="card"><div class="top"><span class="id">02_grid_frequency_stability</span><span class="badge">VALIDATED</span></div><h2>50 Hz SA Grid Swing-Equation Frequency Stability &amp; BESS PFR</h2><pre>{
+    &quot;soc_min&quot;:</pre></article><article class="card"><div class="top"><span class="id">02_grid_frequency_stability</span><span class="badge">OWN CHECK PASSED</span></div><h2>50 Hz SA Grid Swing-Equation Frequency Stability &amp; BESS PFR</h2><pre>{
   &quot;id&quot;: &quot;02_grid_frequency_stability&quot;,
   &quot;title&quot;: &quot;50 Hz SA Grid Swing-Equation Frequency Stability &amp; BESS PFR&quot;,
   &quot;domain&quot;: &quot;Power System Stability&quot;,
@@ -34,19 +35,19 @@ h2{font-size:16px;margin:0 0 10px}pre{background:#0d1117;padding:10px;border-rad
     &quot;f0_hz&quot;: 50.0,
     &quot;s_base_mw&quot;: 30000.0,
     &quot;h_inertia_s&quot;: 4.2,
-    &quot;d_load_pu&quot;:</pre></article><article class="card"><div class="top"><span class="id">03_buck_boost_inverter</span><span class="badge">VALIDATED</span></div><h2>DC-DC Buck/Boost Converter &amp; 230 V / 50 Hz SPWM Inverter</h2><pre>{
+    &quot;d_load_pu&quot;:</pre></article><article class="card"><div class="top"><span class="id">03_buck_boost_inverter</span><span class="badge">OWN CHECK PASSED</span></div><h2>DC-DC Buck/Boost Converter &amp; 230 V / 50 Hz SPWM Inverter</h2><pre>{
   &quot;id&quot;: &quot;03_buck_boost_inverter&quot;,
   &quot;title&quot;: &quot;DC-DC Buck/Boost Converter &amp; 230 V / 50 Hz SPWM Inverter&quot;,
   &quot;domain&quot;: &quot;Power Electronics&quot;,
   &quot;standard&quot;: &quot;SANS 10142-1 / IEC 62109&quot;,
-  &quot;summary&quot;: &quot;3 kW Buck (95.9% eff, D=0.12), Boost (95.9% eff, D=0.88), and Unipolar SPWM Inverter (230.352 Vrms, THD 18.641%, 97.46% eff).&quot;,
+  &quot;summary&quot;: &quot;3 kW Buck (95.9% eff, D=0.12), Boost (95.9% eff, D=0.88), and Unipolar SPWM Inverter (230.251 Vrms, THD 0.083%, 97.46% eff).&quot;,
   &quot;parameters&quot;: {
     &quot;v_bus_hv&quot;: 400.0,
     &quot;v_bus_lv&quot;: 48.0,
     &quot;p_out_w&quot;: 3000.0,
     &quot;f_sw_dc_hz&quot;: 50000.0,
     &quot;l_buck_h&quot;: 0.00018,
-    &quot;c_buck_f&quot;: 0.</pre></article><article class="card"><div class="top"><span class="id">04_battery_degradation</span><span class="badge">VALIDATED</span></div><h2>LiFePO4 BESS Calendar + Cycle Aging (10-Year SA Projection)</h2><pre>{
+    &quot;c_buck_f&quot;: 0.0</pre></article><article class="card"><div class="top"><span class="id">04_battery_degradation</span><span class="badge">OWN CHECK PASSED</span></div><h2>LiFePO4 BESS Calendar + Cycle Aging (10-Year SA Projection)</h2><pre>{
   &quot;id&quot;: &quot;04_battery_degradation&quot;,
   &quot;title&quot;: &quot;LiFePO4 BESS Calendar + Cycle Aging (10-Year SA Projection)&quot;,
   &quot;domain&quot;: &quot;Electrochemical Storage &amp; Reliability&quot;,
@@ -54,7 +55,7 @@ h2{font-size:16px;margin:0 0 10px}pre{background:#0d1117;padding:10px;border-rad
   &quot;summary&quot;: &quot;At 1.5 cycles/day, JHB 25C (80% DoD) retains 84.09% SOH at Year 10, while 38C unconditioned storage drops to 74.3% SOH (EoL 80% at Year 6.33); limiting DoD to 60% lifts Year-10 SOH to 86.34%.&quot;,
   &quot;parameters&quot;: {
     &quot;horizon_years&quot;: 10,
-</pre></article><article class="card"><div class="top"><span class="id">05_transformer_thermal</span><span class="badge">VALIDATED</span></div><h2>IEEE C57.91 Transformer Thermal Rise &amp; Loss-of-Life (40C SA Summer)</h2><pre>{
+</pre></article><article class="card"><div class="top"><span class="id">05_transformer_thermal</span><span class="badge">OWN CHECK PASSED</span></div><h2>IEEE C57.91 Transformer Thermal Rise &amp; Loss-of-Life (40C SA Summer)</h2><pre>{
   &quot;id&quot;: &quot;05_transformer_thermal&quot;,
   &quot;title&quot;: &quot;IEEE C57.91 Transformer Thermal Rise &amp; Loss-of-Life (40C SA Summer)&quot;,
   &quot;domain&quot;: &quot;High-Voltage &amp; Thermal Asset Management&quot;,
@@ -62,7 +63,7 @@ h2{font-size:16px;margin:0 0 10px}pre{background:#0d1117;padding:10px;border-rad
   &quot;summary&quot;: &quot;500 kVA ONAN transformer under 40C SA summer ambient + 1.25 pu evening surge reaches 93.07C top-oil and 125.32C hot-spot (F_EQA=0.4824, daily LOL=0.00643%, projected life 42.6 yr).&quot;,
   &quot;parameters&quot;: {
     &quot;rating_kva&quot;: 500.0,
-    &quot;r_loss_ratio&quot;</pre></article><article class="card"><div class="top"><span class="id">06_induction_motor_vfd</span><span class="badge">VALIDATED</span></div><h2>3-Phase Induction Motor Equivalent Circuit &amp; V/f VFD</h2><pre>{
+    &quot;r_loss_ratio&quot;</pre></article><article class="card"><div class="top"><span class="id">06_induction_motor_vfd</span><span class="badge">OWN CHECK PASSED</span></div><h2>3-Phase Induction Motor Equivalent Circuit &amp; V/f VFD</h2><pre>{
   &quot;id&quot;: &quot;06_induction_motor_vfd&quot;,
   &quot;title&quot;: &quot;3-Phase Induction Motor Equivalent Circuit &amp; V/f VFD&quot;,
   &quot;at_50hz&quot;: {
@@ -81,7 +82,7 @@ h2{font-size:16px;margin:0 0 10px}pre{background:#0d1117;padding:10px;border-rad
     &quot;rated_torque_nm&quot;: 45.27,
     &quot;mech_power_kw&quot;: 4.14
   },
-  &quot;vf_max_torque_rete</pre></article><article class="card"><div class="top"><span class="id">07_eskom_tou_peak_shaving</span><span class="badge">VALIDATED</span></div><h2>Eskom Megaflex Time-of-Use Peak-Shaving BESS Optimiser</h2><pre>{
+  &quot;vf_max_torque_rete</pre></article><article class="card"><div class="top"><span class="id">07_eskom_tou_peak_shaving</span><span class="badge">OWN CHECK PASSED</span></div><h2>Eskom Megaflex Time-of-Use Peak-Shaving BESS Optimiser</h2><pre>{
   &quot;id&quot;: &quot;07_eskom_tou_peak_shaving&quot;,
   &quot;title&quot;: &quot;Eskom Megaflex Time-of-Use Peak-Shaving BESS Optimiser&quot;,
   &quot;baseline_daily_cost_zar&quot;: 2322.85,
@@ -91,7 +92,7 @@ h2{font-size:16px;margin:0 0 10px}pre{background:#0d1117;padding:10px;border-rad
   &quot;energy_charged_kwh&quot;: 138.12,
   &quot;energy_discharged_kwh&quot;: 72.0,
   &quot;validated&quot;: true
-}</pre></article><article class="card"><div class="top"><span class="id">08_harmonic_thd_filter</span><span class="badge">VALIDATED</span></div><h2>6-Pulse Rectifier Harmonic Spectrum &amp; Passive LC Filter (IEEE 519)</h2><pre>{
+}</pre></article><article class="card"><div class="top"><span class="id">08_harmonic_thd_filter</span><span class="badge">OWN CHECK PASSED</span></div><h2>6-Pulse Rectifier Harmonic Spectrum &amp; Passive LC Filter (IEEE 519)</h2><pre>{
   &quot;id&quot;: &quot;08_harmonic_thd_filter&quot;,
   &quot;title&quot;: &quot;6-Pulse Rectifier Harmonic Spectrum &amp; Passive LC Filter (IEEE 519)&quot;,
   &quot;thd_before_pct&quot;: 28.52,
@@ -107,7 +108,7 @@ h2{font-size:16px;margin:0 0 10px}pre{background:#0d1117;padding:10px;border-rad
     &quot;19&quot;: 0.668
   },
   &quot;validated&quot;: true
-}</pre></article><article class="card"><div class="top"><span class="id">09_protection_idmt_relay</span><span class="badge">VALIDATED</span></div><h2>IEC 60255 Standard Inverse IDMT Overcurrent Relay Coordination</h2><pre>{
+}</pre></article><article class="card"><div class="top"><span class="id">09_protection_idmt_relay</span><span class="badge">OWN CHECK PASSED</span></div><h2>IEC 60255 Standard Inverse IDMT Overcurrent Relay Coordination</h2><pre>{
   &quot;id&quot;: &quot;09_protection_idmt_relay&quot;,
   &quot;title&quot;: &quot;IEC 60255 Standard Inverse IDMT Overcurrent Relay Coordination&quot;,
   &quot;min_cti_required_s&quot;: 0.3,
@@ -125,7 +126,7 @@ h2{font-size:16px;margin:0 0 10px}pre{background:#0d1117;padding:10px;border-rad
       &quot;r1_trip_s&quot;: 0.2702,
       &quot;r2_trip_s&quot;: 0.9375,
       &quot;cti_margin_s&quot;: 0.6673,
-      &quot;coordinated&quot;: t</pre></article><article class="card"><div class="top"><span class="id">10_power_factor_correction</span><span class="badge">VALIDATED</span></div><h2>3-Phase Industrial Power Factor Correction &amp; Eskom kVA Demand Savings</h2><pre>{
+      &quot;coordinated&quot;: t</pre></article><article class="card"><div class="top"><span class="id">10_power_factor_correction</span><span class="badge">OWN CHECK PASSED</span></div><h2>3-Phase Industrial Power Factor Correction &amp; Eskom kVA Demand Savings</h2><pre>{
   &quot;id&quot;: &quot;10_power_factor_correction&quot;,
   &quot;title&quot;: &quot;3-Phase Industrial Power Factor Correction &amp; Eskom kVA Demand Savings&quot;,
   &quot;active_power_kw&quot;: 350.0,

@@ -117,6 +117,18 @@ def _simulate_boost(
     }
 
 
+def _high_fraction(d: np.ndarray) -> np.ndarray:
+    """Share of each sample for which d >= 0, with d linear between samples (periodic).
+
+    Switching edges fall between samples. Rounding them to the sample grid adds false
+    low-order harmonics, which the LC filter's resonance then amplifies.
+    """
+    d1 = np.roll(d, -1)
+    hi, lo = np.maximum(d, d1), np.minimum(d, d1)
+    span = np.where(hi > lo, hi - lo, 1.0)
+    return np.where(lo >= 0.0, 1.0, np.where(hi <= 0.0, 0.0, hi / span))
+
+
 def _simulate_spwm_inverter(
     v_dc: float,
     v_ac_rms_target: float,
@@ -134,8 +146,8 @@ def _simulate_spwm_inverter(
     v_mod = m_a * np.sin(2.0 * math.pi * f_ac * t)
     # Bipolar/unipolar triangular carrier (unipolar SPWM for lower ripple)
     tri = 2.0 * np.abs(2.0 * (t * f_carrier - np.floor(t * f_carrier + 0.5))) - 1.0
-    leg_a = np.where(v_mod >= tri, 1.0, 0.0)
-    leg_b = np.where(-v_mod >= tri, 1.0, 0.0)
+    leg_a = _high_fraction(v_mod - tri)
+    leg_b = _high_fraction(-v_mod - tri)
     v_pwm = v_dc * (leg_a - leg_b)
 
     # FFT to extract fundamental and filtered output through 2nd-order LC filter (fc = 1.5 kHz)
@@ -254,6 +266,7 @@ def run_simulation(params: dict[str, Any] | None = None) -> dict[str, Any]:
         "assumptions": [
             "Continuous Conduction Mode (CCM) operation at 50 kHz switching for DC-DC stages.",
             "Unipolar full-bridge SPWM at 20 kHz carrier with 2nd-order LC filter (fc = 1.5 kHz, Q = 5).",
+            "Ideal switching edges: no dead time, DC-bus ripple or non-linear load, so a real inverter has higher THD.",
             "MOSFET conduction (12 mOhm), inductor DCR (8 mOhm), and linear switching overlap losses.",
         ],
         "metrics": {

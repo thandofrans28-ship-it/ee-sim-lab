@@ -59,7 +59,7 @@ const MODS = [
        answer: s.zeta >= 1 ? `No. It climbs to ${v.V} V and stops there.` : s.overshootPct < .5 ? "Barely. You cannot see it." : `Yes. It shoots ${fmt(s.overshootPct, s.overshootPct < 1 ? 1 : 0)} % past ${v.V} V, then rings.`,
        figs: [["Damping ratio ζ", fmt(s.zeta, 3), "Below 1 it rings, above 1 it creeps up"], ["Natural frequency", fmt(s.f0, 0) + " Hz", "How fast it would ring with no resistance"], ["Peak voltage", fmt(v.V * (1 + s.overshootPct / 100), 1) + " V", "The most the capacitor has to stand"]],
        why: "The inductor keeps current flowing after the capacitor is full, so the voltage sails past the supply. Resistance burns off that energy. More of it means less ringing.",
-       plot: { series: [{ pts, label: "C1", at: .2 }], under: [{ pts: vr, colour: "#ff9d5c", label: "R1", at: .06 }, { pts: vl, colour: C.blue, label: "L1", at: .025 }], hlines: [{ y: v.V, label: "supply" }], xlabel: cut ? "Time (ms), first 12 cycles" : "Time (ms)", ylabel: "Voltage (V)", ymin: Math.min(0, ...vl.map((q) => q[1])) * 1.05 },
+       plot: { series: [{ pts, label: "C1", at: .24 }], under: [{ pts: vr, colour: "#ffb37a", label: "R1", at: .11 }, { pts: vl, colour: C.blue, label: "L1", at: .035 }], hlines: [{ y: v.V, label: "supply" }], xlabel: cut ? "Time (ms), first 12 cycles" : "Time (ms)", ylabel: "Voltage (V)", ymin: Math.min(0, ...vl.map((q) => q[1])) * 1.05 },
        mark: (u) => [u * tEnd * 1e3, at(u * tEnd).vc],
        alt: "A voltage source, resistor, inductor and capacitor in one loop, with charge moving round it.",
        draw(u) {
